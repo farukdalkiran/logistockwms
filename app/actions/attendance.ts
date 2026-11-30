@@ -78,35 +78,9 @@ export async function processAttendanceScan(
     // ==========================================
     if (actionType === 'IN') {
       
-      // HAYALET OTURUM KONTROLÜ (Dünden kalma açık mesai)
-      const { data: activeSession } = await supabase
-        .from('attendance')
-        .select('id, check_in_time')
-        .eq('employee_id', employee.id)
-        .is('check_out_time', null)
-        .order('check_in_time', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (activeSession) {
-        if (activeSession.check_in_time < startOfDayTrt) {
-          await supabase
-            .from('attendance')
-            .update({ 
-              check_out_time: startOfDayTrt, // Gece yarısı sistem kapattı
-              status: 'AUTO_CLOSED_MISSING_OUT' 
-            })
-            .eq('id', activeSession.id);
-        } else {
-          return { 
-            success: false, 
-            message: `HATA: ${employee.full_name.toUpperCase()} ŞU AN ZATEN İÇERİDE GÖRÜNÜYOR` 
-          };
-        }
-      }
-
+      // Önceki günlerin eksik çıkışlarına dokunma; yalnızca bugünkü kayıt girişe engeldir.
       // ⚠️ GÜNDE 1 KAYIT KURALI FİXİ: Sadece bugünü tarar, ileri tarihli (yıllık izin) kayıtları görmezden gelir!
-      const { data: existingTodayIn } = await supabase
+      const { data: existingTodayIn, error: existingError } = await supabase
         .from('attendance')
         .select('id')
         .eq('employee_id', employee.id)
@@ -116,6 +90,7 @@ export async function processAttendanceScan(
         .limit(1)
         .maybeSingle();
 
+      if (existingError) throw existingError;
       if (existingTodayIn) {
         return { 
           success: false, 
@@ -150,16 +125,19 @@ export async function processAttendanceScan(
     // ==========================================
     if (actionType === 'OUT') {
       
-      const { data: activeRecord } = await supabase
+      const { data: activeRecord, error: activeError } = await supabase
         .from('attendance')
         .select('id, rounded_check_in')
         .eq('employee_id', employee.id)
         .is('check_out_time', null)
-        .lt('check_in_time', startOfTomorrowTrt) // İleri tarihli izinleri yanlışlıkla "açık kayıt" sanmasını engeller
+        .gte('check_in_time', startOfDayTrt) // Geçmiş günlerin eksik çıkışları yöneticiye bırakılır.
+        .lt('check_in_time', startOfTomorrowTrt)
+        .not('status', 'like', 'LEAVE_%')
         .order('check_in_time', { ascending: false })
         .limit(1)
         .maybeSingle();
 
+      if (activeError) throw activeError;
       if (!activeRecord) {
         return { 
           success: false, 
