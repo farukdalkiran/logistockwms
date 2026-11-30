@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 
 import { supabase } from "@/lib/supabase";
+import {gapCount,gapDescription,type GapResult} from "@/lib/attendance/monthly-gaps";
+import {loadMonthlyGaps} from "@/lib/attendance/load-monthly-gaps";
 import {monthlyCreditedHours,istanbulDate,type PublicHoliday} from "@/lib/attendance/day-coverage";
 
 import {
@@ -40,6 +42,8 @@ interface Employee {
   full_name: string | null;
   position_title: string | null;
   device_token?: string | null;
+  employment_date: string | null;
+  is_active: boolean;
 }
 
 interface AttendanceRecord {
@@ -244,7 +248,7 @@ function EntryIndicator({ time }: { time: string | null }) {
 function LateBadge({ count }: { count: number }) {
   if (count === 0) {
     return (
-      <span className="inline-flex min-w-[36px] items-center justify-center rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold text-slate-400 tabular-nums">
+      <span className="inline-flex min-w-0 items-center justify-center rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold text-slate-400 tabular-nums">
         0
       </span>
     );
@@ -266,7 +270,7 @@ function LateBadge({ count }: { count: number }) {
   return (
     <span
       title={`${count} geç giriş kaydı`}
-      className={`inline-flex min-w-[42px] items-center justify-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-extrabold tabular-nums ${style}`}
+      className={`inline-flex min-w-0 items-center justify-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-extrabold tabular-nums ${style}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
       {count}
@@ -379,6 +383,7 @@ export default function AttendanceTable({
   );
 
   const [monthlyLates, setMonthlyLates] = useState<Record<string, number>>({});
+  const [monthlyGaps,setMonthlyGaps]=useState<Record<string,GapResult>>({});
 
   const [holidays,setHolidays]=useState<PublicHoliday[]>([]);
   const [loading, setLoading] = useState(true);
@@ -420,6 +425,7 @@ export default function AttendanceTable({
         setHolidays([]);
         setMonthlyTotals({});
         setMonthlyLates({});
+        setMonthlyGaps({});
         setError(null);
         setLoading(false);
         setIsRefreshing(false);
@@ -452,7 +458,9 @@ export default function AttendanceTable({
             employees!attendance_employee_id_fkey (
               full_name,
               position_title,
-              device_token
+              device_token,
+              employment_date,
+              is_active
             )
           `,
           )
@@ -555,12 +563,21 @@ export default function AttendanceTable({
         }
         if (requestId !== requestIdRef.current) return;
 
+        const dailyRecords=(dailyData??[]) as unknown as AttendanceRecord[];
+        const staff=[...new Map(dailyRecords.filter(r=>r.employees).map(r=>[r.employee_id,{id:r.employee_id,employment_date:r.employees!.employment_date,is_active:r.employees!.is_active}] as const)).values()];
+        let gaps:Record<string,GapResult>={};
+        try {
+          gaps=await loadMonthlyGaps(supabase,staff,istanbulDate(todayStart),monthlyData);
+        } catch(gapError) {console.error("[WMS_ATTENDANCE_GAPS]",gapError);}
+        if(requestId!==requestIdRef.current)return;
+        setMonthlyGaps(gaps);
         setHolidays(currentHolidays);
-        setRecords((dailyData ?? []) as unknown as AttendanceRecord[]);
+        setRecords(dailyRecords);
         setMonthlyTotals(totals);
         setMonthlyLates(lates);
       } catch (err) {
         if (requestId !== requestIdRef.current) return;
+        setMonthlyGaps({});
 
         console.error("[WMS_ATTENDANCE_ERROR]", err);
 
@@ -873,60 +890,63 @@ export default function AttendanceTable({
       ===================================== */}
 
       <div className="w-full min-w-0 overflow-x-auto bg-white">
-        <table className="w-full min-w-[820px] border-separate border-spacing-0 text-left">
+        <table className="w-full min-w-[690px] table-fixed border-separate border-spacing-0 text-left">
           {/* TABLE HEADER */}
 
           <thead>
             <tr className="bg-slate-100">
-              <th className="w-[185px] border-b border-r border-slate-200 bg-slate-100 px-2 py-2 text-left">
+              <th className="w-[24%] border-b border-r border-slate-200 bg-slate-100 px-2 py-2 text-left">
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
                   Personel Bilgisi
                 </span>
               </th>
 
-              <th className="w-[85px] border-b border-r border-slate-200 bg-slate-100 px-2 py-2 text-center">
-                <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
-                  <LogIn size={13} />
+              <th className="w-[10%] border-b border-r border-slate-200 bg-slate-100 px-1 py-2 text-center">
+                <span className="inline-flex items-center justify-center gap-0.5 whitespace-nowrap text-[9px] font-extrabold uppercase tracking-wider text-slate-600">
+                  <LogIn size={12} className="hidden 2xl:inline" />
                   Giriş
                 </span>
               </th>
 
-              <th className="w-[85px] border-b border-r border-slate-200 bg-slate-100 px-2 py-2 text-center">
-                <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
-                  <LogOut size={13} />
+              <th className="w-[10%] border-b border-r border-slate-200 bg-slate-100 px-1 py-2 text-center">
+                <span className="inline-flex items-center justify-center gap-0.5 whitespace-nowrap text-[9px] font-extrabold uppercase tracking-wider text-slate-600">
+                  <LogOut size={12} className="hidden 2xl:inline" />
                   Çıkış
                 </span>
               </th>
 
-              <th className="w-[70px] border-b border-r border-slate-200 bg-slate-100 px-2 py-2 text-center">
-                <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap text-[10px] font-extrabold uppercase tracking-wider text-amber-700">
-                  <Coffee size={13} />
+              <th className="w-[8%] border-b border-r border-slate-200 bg-slate-100 px-1 py-2 text-center">
+                <span className="inline-flex items-center justify-center gap-0.5 whitespace-nowrap text-[9px] font-extrabold uppercase tracking-wider text-amber-700">
+                  <Coffee size={12} className="hidden 2xl:inline" />
                   Mola
                 </span>
               </th>
 
-              <th className="w-[85px] border-b border-r border-slate-200 bg-slate-100 px-2 py-2 text-center">
-                <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
-                  <Timer size={13} />
+              <th className="w-[10%] border-b border-r border-slate-200 bg-slate-100 px-1 py-2 text-center">
+                <span className="inline-flex items-center justify-center gap-0.5 whitespace-nowrap text-[9px] font-extrabold uppercase tracking-wider text-slate-600">
+                  <Timer size={12} className="hidden 2xl:inline" />
                   Günlük
                 </span>
               </th>
 
-              <th className="w-[70px] border-b border-r border-slate-200 bg-slate-100 px-2 py-2 text-center">
-                <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
-                  <AlertTriangle size={13} className="text-[#dc3545]" />
+              <th className="w-[8%] border-b border-r border-slate-200 bg-slate-100 px-1 py-2 text-center">
+                <span className="inline-flex items-center justify-center gap-0.5 whitespace-nowrap text-[9px] font-extrabold uppercase tracking-wider text-slate-600">
+                  <AlertTriangle size={12} className="hidden text-[#dc3545] 2xl:inline" />
                   İhlal
                 </span>
               </th>
 
-              <th className="w-[95px] border-b border-r border-[#cdd5e1] bg-[#e7ecf3] px-2 py-2 text-center">
-                <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap text-[10px] font-black uppercase tracking-wider text-[#0F172B]">
-                  <CalendarDays size={13} />
+              <th className="w-[11%] border-b border-r border-[#cdd5e1] bg-[#e7ecf3] px-1 py-2 text-center">
+                <span className="inline-flex items-center justify-center gap-0.5 whitespace-nowrap text-[9px] font-black uppercase tracking-wider text-[#0F172B]">
+                  <CalendarDays size={12} className="hidden 2xl:inline" />
                   Aylık
                 </span>
               </th>
 
-              <th className="w-[110px] border-b border-slate-200 bg-slate-100 px-2 py-2 text-right">
+              <th title="Geçmiş hafta içi eksik gün ve çıkışlar" className="w-[6%] border-b border-r border-slate-200 bg-slate-100 px-0.5 py-2 text-center">
+                <span className="text-[9px] font-extrabold uppercase text-slate-600">Eksik</span>
+              </th>
+              <th className="w-[13%] border-b border-slate-200 bg-slate-100 px-2 py-2 text-right">
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
                   Durum
                 </span>
@@ -939,7 +959,7 @@ export default function AttendanceTable({
           <tbody>
             {loading && records.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-5 py-24 text-center">
+                <td colSpan={9} className="px-5 py-24 text-center">
                   <div className="flex flex-col items-center justify-center gap-4">
                     <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-slate-200 bg-slate-50">
                       <RefreshCw
@@ -962,7 +982,7 @@ export default function AttendanceTable({
               </tr>
             ) : !error && sortedRecords.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-5 py-24 text-center">
+                <td colSpan={9} className="px-5 py-24 text-center">
                   <div className="flex flex-col items-center justify-center gap-3">
                     <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-300">
                       <SearchX size={28} strokeWidth={1.6} />
@@ -989,6 +1009,7 @@ export default function AttendanceTable({
                 const monthlyTotal = monthlyTotals[employeeId] ?? 0;
 
                 const monthlyLate = monthlyLates[employeeId] ?? 0;
+                const gaps=monthlyGaps[employeeId];
 
                 const isLeave = isLeaveStatus(record.status);
 
@@ -1043,7 +1064,7 @@ export default function AttendanceTable({
                     {isLeave ? (
                       <td
                         colSpan={5}
-                        className="border-b border-r border-slate-100 px-2 py-2 text-center"
+                        className="border-b border-r border-slate-100 px-1 py-2 text-center"
                       >
                         <div
                           className={`mx-auto flex max-w-[340px] items-center justify-center gap-2 rounded-[5px] border px-2 py-1.5 ${
@@ -1066,7 +1087,7 @@ export default function AttendanceTable({
                       <>
                         {/* CHECK IN */}
 
-                        <td className="border-b border-r border-slate-100 px-2 py-2 text-center">
+                        <td className="border-b border-r border-slate-100 px-1 py-2 text-center">
                           <div className="inline-flex items-center justify-center gap-2">
                             <EntryIndicator time={record.check_in_time} />
 
@@ -1078,7 +1099,7 @@ export default function AttendanceTable({
 
                         {/* CHECK OUT */}
 
-                        <td className="border-b border-r border-slate-100 px-2 py-2 text-center">
+                        <td className="border-b border-r border-slate-100 px-1 py-2 text-center">
                           {record.check_out_time ? (
                             <span className="text-[12px] font-bold text-slate-700 tabular-nums">
                               {formatTime(record.check_out_time)}
@@ -1092,7 +1113,7 @@ export default function AttendanceTable({
 
                         {/* BREAK */}
 
-                        <td className="border-b border-r border-slate-100 px-2 py-2 text-center">
+                        <td className="border-b border-r border-slate-100 px-1 py-2 text-center">
                           <span className="text-[11px] font-bold text-amber-700 tabular-nums">
                             {formatHours(record.break_hours ?? 0)}
                           </span>
@@ -1100,8 +1121,8 @@ export default function AttendanceTable({
 
                         {/* DAILY HOURS */}
 
-                        <td className="border-b border-r border-slate-100 px-2 py-2 text-center">
-                          <span className="inline-flex min-w-[64px] items-center justify-center rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-extrabold text-slate-700 tabular-nums">
+                        <td className="border-b border-r border-slate-100 px-1 py-2 text-center">
+                          <span className="inline-flex min-w-0 items-center justify-center rounded-md border border-slate-200 bg-slate-50 px-1 py-1 text-[11px] font-extrabold text-slate-700 tabular-nums">
                             {record.working_hours !== null &&
                             record.working_hours !== undefined
                               ? formatHours(record.working_hours)
@@ -1111,7 +1132,7 @@ export default function AttendanceTable({
 
                         {/* LATE VIOLATIONS */}
 
-                        <td className="border-b border-r border-slate-100 px-2 py-2 text-center">
+                        <td className="border-b border-r border-slate-100 px-1 py-2 text-center">
                           <LateBadge count={monthlyLate} />
                         </td>
                       </>
@@ -1119,7 +1140,7 @@ export default function AttendanceTable({
 
                     {/* MONTHLY HOURS */}
 
-                    <td className="border-b border-r border-[#e2e8f0] bg-[#f1f5f9]/70 px-2 py-2 text-center group-hover:bg-[#e7edf5]">
+                    <td className="border-b border-r border-[#e2e8f0] bg-[#f1f5f9]/70 px-1 py-2 text-center group-hover:bg-[#e7edf5]">
                       <div className="inline-flex items-center justify-center gap-1.5">
                         <span className="text-[12px] font-black text-[#0F172B] tabular-nums">
                           {formatHours(monthlyTotal)}
@@ -1127,6 +1148,9 @@ export default function AttendanceTable({
                       </div>
                     </td>
 
+                    <td className="border-b border-r border-slate-100 px-0.5 py-1 text-center">
+                      {gaps ? <span tabIndex={0} title={gapDescription(gaps)||"Eksik kayıt yok"} aria-label={gapDescription(gaps)||"Eksik kayıt yok"} className={`inline-flex min-w-5 justify-center rounded border px-1 py-0.5 text-[10px] font-bold tabular-nums ${gapCount(gaps)?"border-red-200 bg-red-50 text-red-700":"border-slate-200 bg-slate-50 text-slate-400"}`}>{gapCount(gaps)}</span> : <span title="Kapsam dışı veya veri alınamadı" className="text-[10px] text-slate-400">—</span>}
+                    </td>
                     {/* STATUS */}
 
                     <td className="border-b border-slate-100 px-2 py-1.5 text-right">

@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {calculateMonthlyGaps,gapCount,gapToday} from "../lib/attendance/monthly-gaps.ts";
+const e={id:"12345",employment_date:"2026-11-02",is_active:true};
+const r=(day,out=true,status="PRESENT")=>({employee_id:e.id,check_in_time:day+"T05:00:00Z",check_out_time:out?day+"T14:00:00Z":null,status});
+test("past weekdays only; respects hiring date",()=>assert.deepEqual(calculateMonthlyGaps({...e,employment_date:"2026-11-05"},"2026-11-09",[r("2026-11-05")],[],[]),{missingDays:["2026-11-06"],missingExits:[]}));
+test("missing days and historical missing exits are distinct",()=>assert.deepEqual(calculateMonthlyGaps(e,"2026-11-05",[r("2026-11-02",false),r("2026-11-03",true,"AUTO_CLOSED_MISSING_OUT")],[],[]),{missingDays:["2026-11-04"],missingExits:["2026-11-02","2026-11-03"]}));
+test("approved leave, recorded leave and holidays excluded",()=>assert.equal(gapCount(calculateMonthlyGaps(e,"2026-11-06",[r("2026-11-02"),r("2026-11-04",true,"LEAVE_SAGLIK_RAPORU")],[{employee_id:e.id,start_date:"2026-11-02",end_date:"2026-11-05",selected_dates:["2026-11-03"]}],["2026-11-05"])),0));
+test("test and inactive accounts excluded",()=>{assert.equal(gapCount(calculateMonthlyGaps({...e,id:"00005"},"2026-11-30",[],[],[])),0);assert.equal(gapCount(calculateMonthlyGaps({...e,is_active:false},"2026-11-30",[],[],[])),0);});
+test("Istanbul midnight and new month reset",()=>{assert.equal(gapToday(new Date("2026-11-30T21:01:00Z")),"2026-12-01");assert.equal(gapCount(calculateMonthlyGaps(e,"2026-12-01",[],[],[])),0);});

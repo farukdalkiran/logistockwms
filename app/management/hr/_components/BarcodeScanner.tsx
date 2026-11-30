@@ -4,6 +4,8 @@ import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { processAttendanceScan } from "@/app/actions/attendance";
 import { supabase } from "@/lib/supabase";
+import {gapCount,gapDescription,gapToday} from "@/lib/attendance/monthly-gaps";
+import {loadMonthlyGaps} from "@/lib/attendance/load-monthly-gaps";
 import { Check, AlertCircle, ShieldAlert, User } from "lucide-react";
 
 interface BarcodeScannerProps {
@@ -22,6 +24,7 @@ export default function BarcodeScanner({
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     msg: string;
+    warning?: string;
   } | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -57,13 +60,13 @@ export default function BarcodeScanner({
     };
   }, [branchId, router]);
 
-  const triggerFeedback = (type: "success" | "error", msg: string) => {
-    setFeedback({ type, msg });
+  const triggerFeedback = (type: "success" | "error", msg: string, warning?: string) => {
+    setFeedback({ type, msg, warning });
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
     
     timeoutRef.current = setTimeout(() => {
       setFeedback(null);
-    }, 3500);
+    }, warning ? 10000 : 3500);
 
     setTimeout(() => {
       inputRef.current?.focus();
@@ -72,6 +75,9 @@ export default function BarcodeScanner({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if(loading)return;
+    if(timeoutRef.current)clearTimeout(timeoutRef.current);
+    setFeedback(null);
     
     const currentId = terminalId.trim();
 
@@ -93,7 +99,19 @@ export default function BarcodeScanner({
         branchId
       );
 
-      triggerFeedback(result.success ? "success" : "error", result.message || "İŞLEM SONUCU ALINAMADI");
+      let warning:string|undefined;
+      if(result.success && currentId!=="00005"){
+        try {
+          const {data:employee,error}=await supabase.from("employees").select("id,employment_date,is_active").eq("id",currentId).maybeSingle();
+          if(error||!employee)throw error??new Error("Personel bulunamadı");
+          const gaps=(await loadMonthlyGaps(supabase,[employee],gapToday()))[currentId];
+          if(gaps&&gapCount(gaps))warning=`${gapCount(gaps)} eksik kayıt · ${gapDescription(gaps)}. Yöneticinize bildiriniz.`;
+        }catch(gapError){
+          console.error("[WMS_SCAN_GAPS]",gapError);
+          warning="Eksik mesai kontrolü şu an yapılamadı.";
+        }
+      }
+      triggerFeedback(result.success ? "success" : "error", result.message || "İŞLEM SONUCU ALINAMADI",warning);
 
       if (result.success) {
         window.dispatchEvent(new CustomEvent("refresh-wms-attendance"));
@@ -287,6 +305,7 @@ export default function BarcodeScanner({
                 <span className="text-[13px] font-black tracking-wide leading-tight uppercase text-slate-800 font-mono">
                   {feedback.msg}
                 </span>
+                {feedback.warning && <div role="status" className="mt-2 flex items-start gap-1.5 rounded border border-amber-200 bg-amber-50 p-2 text-[11px] font-semibold leading-relaxed text-amber-900"><AlertCircle size={14} className="mt-0.5 shrink-0" /><div className="min-w-0 break-words">{feedback.warning}</div></div>}
               </div>
             </div>
           )}
