@@ -48,6 +48,26 @@ export function aggregateInventory(
     string,
     { product: InventoryProduct; locations: Map<string, InventoryShelf> }
   >();
+  // Seed catalog products before aggregating branch stock; absent stock is zero.
+  for (const source of catalog) {
+    byProduct.set(source.id, {
+      product: {
+        product_id: source.id,
+        name: source.name,
+        sku: source.sku,
+        barcode: source.barcode,
+        image_url: source.image_url,
+        category: source.category,
+        is_consumable: source.is_consumable === true,
+        total_quantity: 0,
+        shelf_count: 0,
+        has_damaged_shelf: false,
+        shelves: [],
+        is_unlinked: false,
+      },
+      locations: new Map(),
+    });
+  }
   const activeShelves = new Set<string>();
   const seenStocks = new Set<string>();
   let total = 0;

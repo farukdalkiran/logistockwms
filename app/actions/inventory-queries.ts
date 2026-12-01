@@ -68,6 +68,7 @@ async function context() {
     throw new Error("Bağlı olduğunuz şube bulunamadı.");
   return {
     admin,
+    auth,
     branch: { id: String(branch.id), name: String(branch.name) },
   };
 }
@@ -122,28 +123,25 @@ async function readShelves(client: SupabaseClient, branchId: string) {
   }
   return rows;
 }
-async function readProducts(client: SupabaseClient, ids: string[]) {
+async function readProducts(client: SupabaseClient, productId?: string) {
   const rows: ProductRow[] = [];
-  for (let index = 0; index < ids.length; index += 100) {
-    const chunk = ids.slice(index, index + 100);
-    let cursor: string | null = null;
-    for (;;) {
-      let query = client
-        .from("products")
-        .select(productColumns)
-        .in("id", chunk)
-        .order("id", { ascending: true })
-        .limit(PAGE_SIZE);
-      if (cursor !== null) query = query.gt("id", cursor);
-      const { data, error } = await query.returns<ProductRow[]>();
-      if (error) throw new Error("Ürün bilgileri okunamadı.");
-      if (!data?.length) break;
-      rows.push(...data);
-      const next = data[data.length - 1].id;
-      if (cursor !== null && next <= cursor)
-        throw new Error("Ürün sayfalaması tamamlanamadı.");
-      cursor = next;
-    }
+  let cursor: string | null = null;
+  for (;;) {
+    let query = client
+      .from("products")
+      .select(productColumns)
+      .order("id", { ascending: true })
+      .limit(PAGE_SIZE);
+    if (productId) query = query.eq("id", productId);
+    if (cursor !== null) query = query.gt("id", cursor);
+    const { data, error } = await query.returns<ProductRow[]>();
+    if (error) throw new Error("Ürün bilgileri okunamadı.");
+    if (!data?.length) break;
+    rows.push(...data);
+    const next = data[data.length - 1].id;
+    if (cursor !== null && next <= cursor)
+      throw new Error("Ürün sayfalaması tamamlanamadı.");
+    cursor = next;
   }
   return rows;
 }
@@ -187,17 +185,14 @@ async function readProductLogs(
 }
 
 export async function getInventorySnapshotServer(): Promise<InventorySnapshot> {
-  const { admin, branch } = await context();
-  const [stocks, shelves] = await Promise.all([
+  const { admin, auth, branch } = await context();
+  // Catalog is shared and read through the authenticated client (RLS).
+  // Stock and shelf rows remain strictly scoped to the authorized branch.
+  const [stocks, shelves, products] = await Promise.all([
     readStocks(admin, branch.id),
     readShelves(admin, branch.id),
+    readProducts(auth),
   ]);
-  const ids = [
-    ...new Set(
-      stocks.flatMap((stock) => (stock.product_id ? [stock.product_id] : [])),
-    ),
-  ];
-  const products = await readProducts(admin, ids);
   const data = aggregateInventory(branch.id, stocks, products, shelves);
   return {
     branch,
@@ -216,19 +211,16 @@ export async function getInventoryProductDetailServer(
 ): Promise<InventoryDetail> {
   if (typeof productId !== "string" || !uuid.test(productId))
     throw new Error("Geçersiz ürün bilgisi.");
-  const { admin, branch } = await context();
+  const { admin, auth, branch } = await context();
   const [stocks, shelves, catalog] = await Promise.all([
     readStocks(admin, branch.id, productId),
     readShelves(admin, branch.id),
-    readProducts(admin, [productId]),
+    readProducts(auth, productId),
   ]);
   const source = catalog[0];
   if (!source) throw new Error("Ürün bulunamadı.");
   const logs = await readProductLogs(admin, branch.id, source.barcode);
-  if (!stocks.length && !logs.length)
-    throw new Error(
-      "Bu ürün için bağlı olduğunuz şubede stok veya hareket bulunamadı.",
-    );
+  // A registered product remains viewable even without current stock or past movements.
   const aggregated = aggregateInventory(branch.id, stocks, catalog, shelves)
     .products[0];
   const product = aggregated || {

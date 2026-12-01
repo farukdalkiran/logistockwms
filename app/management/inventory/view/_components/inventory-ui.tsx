@@ -10,7 +10,7 @@ export const number = (value: number) =>
   new Intl.NumberFormat("tr-TR").format(value);
 export const fold = (value: string) => value.toLocaleLowerCase("tr-TR");
 export const control =
-  "min-h-10 rounded-sm border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40";
+  "min-h-10 rounded-sm border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40";
 
 export function CopyCode({
   value,
@@ -43,7 +43,7 @@ export function CopyCode({
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => setStatus("idle"), 2000);
       }}
-      className="relative inline-flex min-h-8 max-w-full items-center gap-2 rounded-sm px-1.5 text-left font-mono text-xs font-medium text-slate-600 transition hover:bg-violet-50 hover:text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+      className="relative inline-flex min-h-7 max-w-full items-center gap-2 rounded-sm px-1.5 text-left font-mono text-xs font-medium text-slate-600 transition hover:bg-red-50 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
     >
       <span className="break-all">{value}</span>
       {status === "copied" ? (

@@ -1,7 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createServerClient } from "@supabase/ssr";
-import { PackageSearch, Info, Database } from "lucide-react";
 
 import InventoryViewPanel from "./_components/InventoryViewPanel";
 
@@ -46,13 +45,7 @@ export default async function InventoryViewPage() {
 
   return (
     <div className="flex flex-col min-h-screen gap-6 bg-slate-50 p-4 md:p-6 lg:p-8">
-      {/* 
-        YENİ ENDÜSTRİYEL HERO HEADER 
-        Karanlık depo arka planı, Info kartı ve Sistem Aksiyon Statüsü
-      */}
-
-      {/* CLIENT PANEL */}
-      <div className="py-6">
+      <div className="py-1">
         <div className="max-w-[1400px] mx-auto">
           <InventoryViewPanel branchId={branchId} isGlobal={isGlobal} />
         </div>

@@ -199,11 +199,11 @@ export default function InventoryViewPanel({ branchId }: Props) {
   const stats = data?.summary;
 
   return (
-    <section className="w-full min-w-0 space-y-4 text-slate-800 [color-scheme:light]">
-      <header className="relative flex flex-col justify-between gap-4 overflow-hidden rounded-sm border border-slate-800 bg-[#111827] px-4 py-4 sm:flex-row sm:items-center sm:px-5">
+    <section className="w-full min-w-0 space-y-3 text-slate-800 [color-scheme:light]">
+      <header className="relative flex flex-col justify-between gap-4 overflow-hidden rounded-md border border-slate-800 border-l-[5px] border-l-[#dc3545] bg-[#101a2c] px-4 py-3 shadow-lg shadow-slate-300/60 sm:flex-row sm:items-center sm:px-5">
         <div className="flex items-center gap-3">
           <div className="hidden border border-white/10 bg-white/5 p-2.5 sm:block">
-            <Warehouse size={22} className="text-violet-300" />
+            <Warehouse size={22} className="text-red-300" />
           </div>
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">
@@ -216,14 +216,14 @@ export default function InventoryViewPanel({ branchId }: Props) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex min-h-9 items-center gap-2 border border-slate-700 bg-slate-800 px-3 text-xs font-medium text-slate-200">
-            <ShieldCheck size={14} className="text-violet-300" />
+            <ShieldCheck size={14} className="text-red-300" />
             {data?.branch.name || "Bağlı şube"}
           </span>
           <button
             type="button"
             onClick={() => void load()}
             disabled={loading}
-            className="inline-flex min-h-9 items-center gap-2 border border-slate-700 bg-slate-800 px-3 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 disabled:opacity-50"
+            className="inline-flex min-h-9 items-center gap-2 border border-slate-700 bg-slate-800 px-3 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 disabled:opacity-50"
           >
             <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
             {loading ? "Yükleniyor" : "Yenile"}
@@ -231,7 +231,7 @@ export default function InventoryViewPanel({ branchId }: Props) {
         </div>
         <span
           aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 h-0.5 bg-gradient-to-r from-[#dc3545] via-violet-600 to-transparent"
+          className="absolute inset-x-0 bottom-0 h-0.5 bg-gradient-to-r from-[#dc3545] via-[#dc3545]/40 to-transparent"
         />
       </header>
       <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
@@ -239,7 +239,7 @@ export default function InventoryViewPanel({ branchId }: Props) {
           label="Şube toplam raf stoğu"
           value={stats?.total_quantity}
           unit="adet"
-          tone="violet"
+          tone="brand"
           icon={<Package size={17} />}
           detail="Tüm raf kayıtları · aramadan bağımsız"
         />
@@ -249,7 +249,7 @@ export default function InventoryViewPanel({ branchId }: Props) {
           unit="çeşit"
           tone="slate"
           icon={<Layers size={17} />}
-          detail={`${stats ? number(stats.product_count) : "—"} kayıtlı ürün`}
+          detail={`${stats ? number(stats.zero_product_count) : "—"} sıfır stoklu · ${stats ? number(stats.product_count) : "—"} toplam`}
         />
         <Metric
           label="Aktif raf"
@@ -272,14 +272,14 @@ export default function InventoryViewPanel({ branchId }: Props) {
           active={filters.status === "DAMAGED"}
         />
       </div>
-      <div className="overflow-hidden rounded-sm border border-slate-300 bg-white shadow-sm">
-        <div className="space-y-3 border-b border-slate-200 p-3 sm:p-4">
+      <div className="overflow-hidden rounded-sm border border-slate-300 bg-white shadow-md shadow-slate-200/70">
+        <div className="space-y-2 border-b border-slate-200 p-3 sm:p-3">
           <div className="grid gap-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto]">
             <label className="relative block">
               <Barcode
                 size={17}
                 aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-3 text-violet-600"
+                className="pointer-events-none absolute left-3 top-3 text-red-600"
               />
               <span className="sr-only">Barkod, SKU veya ürün adı ara</span>
               <input
@@ -287,14 +287,14 @@ export default function InventoryViewPanel({ branchId }: Props) {
                 value={filters.product}
                 onChange={(event) => change("product", event.target.value)}
                 placeholder="Barkod, SKU veya ürün adı…"
-                className="h-11 w-full min-w-0 rounded-sm border border-slate-300 bg-slate-50 pl-10 pr-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:bg-white focus:ring-1 focus:ring-violet-500"
+                className="h-11 w-full min-w-0 rounded-sm border border-slate-300 bg-slate-50 pl-10 pr-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-red-500 focus:bg-white focus:ring-1 focus:ring-red-500"
               />
             </label>
             <label className="relative block">
               <MapPin
                 size={16}
                 aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-3.5 text-violet-600"
+                className="pointer-events-none absolute left-3 top-3.5 text-red-600"
               />
               <span className="sr-only">Raf adına göre ara</span>
               <input
@@ -303,7 +303,7 @@ export default function InventoryViewPanel({ branchId }: Props) {
                 value={filters.shelf}
                 onChange={(event) => change("shelf", event.target.value)}
                 placeholder="Raf adına göre ara…"
-                className="h-11 w-full min-w-0 rounded-sm border border-slate-300 bg-slate-50 pl-10 pr-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:bg-white focus:ring-1 focus:ring-violet-500"
+                className="h-11 w-full min-w-0 rounded-sm border border-slate-300 bg-slate-50 pl-10 pr-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-red-500 focus:bg-white focus:ring-1 focus:ring-red-500"
               />
               <datalist id={`${id}-shelves`}>
                 {data?.shelves.map((shelf) => (
@@ -321,7 +321,7 @@ export default function InventoryViewPanel({ branchId }: Props) {
                 <SlidersHorizontal size={15} />
                 Filtreler
                 {filterCount > 0 && (
-                  <span className="bg-violet-600 px-1.5 py-0.5 text-[10px] text-white">
+                  <span className="bg-red-600 px-1.5 py-0.5 text-[10px] text-white">
                     {filterCount}
                   </span>
                 )}
@@ -334,7 +334,7 @@ export default function InventoryViewPanel({ branchId }: Props) {
                 type="button"
                 onClick={() => void exportExcel()}
                 disabled={!rows.length || loading || exporting || isFiltering}
-                className={`${control} flex flex-1 items-center justify-center gap-2 !border-violet-700 !bg-violet-700 !text-xs !text-white hover:!bg-violet-800 lg:flex-none`}
+                className={`${control} flex flex-1 items-center justify-center gap-2 !border-emerald-700 !bg-emerald-700 !text-xs !text-white hover:!bg-emerald-800 lg:flex-none`}
               >
                 {exporting ? (
                   <Loader2 size={15} className="animate-spin" />
@@ -362,7 +362,7 @@ export default function InventoryViewPanel({ branchId }: Props) {
                   type="button"
                   aria-pressed={filters.kind === option.key}
                   onClick={() => change("kind", option.key)}
-                  className={`min-h-9 flex-1 px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 sm:flex-none ${filters.kind === option.key ? "bg-slate-900 text-white" : "text-slate-500 hover:bg-slate-100"}`}
+                  className={`min-h-9 flex-1 px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 sm:flex-none ${filters.kind === option.key ? "bg-slate-900 text-white" : "text-slate-500 hover:bg-slate-100"}`}
                 >
                   {option.label}
                 </button>
@@ -376,7 +376,7 @@ export default function InventoryViewPanel({ branchId }: Props) {
                 onChange={(event) =>
                   change("sort", event.target.value as InventoryFilters["sort"])
                 }
-                className="min-h-9 flex-1 rounded-sm border border-slate-200 bg-white px-2 text-xs font-medium text-slate-600 outline-none focus:ring-2 focus:ring-violet-500 sm:flex-none"
+                className="min-h-9 flex-1 rounded-sm border border-slate-200 bg-white px-2 text-xs font-medium text-slate-600 outline-none focus:ring-2 focus:ring-red-500 sm:flex-none"
               >
                 <option value="STOCK_DESC">Stok: yüksekten düşüğe</option>
                 <option value="STOCK_ASC">Stok: düşükten yükseğe</option>
@@ -397,12 +397,12 @@ export default function InventoryViewPanel({ branchId }: Props) {
                       event.target.value as InventoryFilters["status"],
                     )
                   }
-                  className={`${control} block w-full !text-xs outline-none focus:ring-2 focus:ring-violet-500`}
+                  className={`${control} block w-full !text-xs outline-none focus:ring-2 focus:ring-red-500`}
                 >
                   <option value="ALL">Tüm durumlar</option>
                   <option value="ACTIVE_SHELF">Sağlam rafta</option>
                   <option value="DAMAGED">Hasarlı rafta</option>
-                  <option value="NO_STOCK">Kayıtlı sıfır stok</option>
+                  <option value="NO_STOCK">Stok yok (0 adet)</option>
                 </select>
               </label>
               <label className="space-y-1.5 text-xs font-semibold text-slate-500">
@@ -410,7 +410,7 @@ export default function InventoryViewPanel({ branchId }: Props) {
                 <select
                   value={filters.category}
                   onChange={(event) => change("category", event.target.value)}
-                  className={`${control} block w-full !text-xs outline-none focus:ring-2 focus:ring-violet-500`}
+                  className={`${control} block w-full !text-xs outline-none focus:ring-2 focus:ring-red-500`}
                 >
                   <option value="ALL">Tüm kategoriler</option>
                   {filters.category !== "ALL" &&
@@ -430,7 +430,7 @@ export default function InventoryViewPanel({ branchId }: Props) {
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="text-slate-400">{filterCount} filtre etkin</span>
               {filters.shelf && (
-                <span className="inline-flex items-center gap-2 border border-violet-200 bg-violet-50 px-2 py-1 text-violet-700">
+                <span className="inline-flex items-center gap-2 border border-red-200 bg-red-50 px-2 py-1 text-red-700">
                   <MapPin size={12} />
                   {filters.shelf}
                   <button
@@ -479,9 +479,9 @@ export default function InventoryViewPanel({ branchId }: Props) {
             )}
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-100 px-3 py-2.5 sm:px-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-100 px-3 py-2 sm:px-4">
           <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700">
-            <Layers size={14} className="text-violet-600" />
+            <Layers size={14} className="text-red-600" />
             Envanter listesi
             <span className="border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
               {number(rows.length)}
@@ -493,7 +493,7 @@ export default function InventoryViewPanel({ branchId }: Props) {
             ) : narrowedByShelf ? (
               <>
                 Eşleşen rafta{" "}
-                <strong className="text-violet-700">
+                <strong className="text-red-700">
                   {number(matchedQuantity)} adet
                 </strong>
                 <span className="mx-2 text-slate-300">/</span>Ürünlerin şube
@@ -524,29 +524,29 @@ export default function InventoryViewPanel({ branchId }: Props) {
           ) : (
             <>
               <div className="relative hidden overflow-x-auto md:block">
-                <table className="w-full min-w-[880px] border-collapse text-left">
+                <table className="w-full min-w-[740px] border-collapse text-left">
                   <caption className="sr-only">
                     Bağlı şubenin stokları. Varsayılan sıralama stok miktarına
                     göre azalandır.
                   </caption>
                   <thead className="bg-[#172033] text-[10px] uppercase tracking-wider text-slate-300">
                     <tr>
-                      <th scope="col" className="w-[38%] px-4 py-2.5">
+                      <th scope="col" className="w-[36%] px-4 py-2">
                         Ürün adı
                       </th>
-                      <th scope="col" className="px-3 py-2.5">
+                      <th scope="col" className="px-3 py-2">
                         SKU
                       </th>
-                      <th scope="col" className="px-3 py-2.5">
+                      <th scope="col" className="px-3 py-2">
                         Barkod
                       </th>
-                      <th scope="col" className="px-3 py-2.5 text-center">
+                      <th scope="col" className="px-3 py-1.5 text-center">
                         Raf
                       </th>
                       {narrowedByShelf && (
                         <th
                           scope="col"
-                          className="px-3 py-2.5 text-right text-violet-300"
+                          className="px-3 py-1.5 text-right text-red-300"
                         >
                           Eşleşen raf
                         </th>
@@ -560,12 +560,12 @@ export default function InventoryViewPanel({ branchId }: Props) {
                               ? "ascending"
                               : "none"
                         }
-                        className="px-3 py-2.5 text-right text-white"
+                        className="px-3 py-1.5 text-right text-white"
                       >
                         Şube stoğu
                       </th>
-                      <th scope="col" className="w-14 pr-3">
-                        <span className="sr-only">Detay</span>
+                      <th scope="col" className="w-[110px] py-2 pr-3 text-right">
+                        İşlem
                       </th>
                     </tr>
                   </thead>
@@ -573,25 +573,25 @@ export default function InventoryViewPanel({ branchId }: Props) {
                     {shownRows.map((product) => (
                       <tr
                         key={product.product_id}
-                        className="odd:bg-white even:bg-slate-50/60 hover:!bg-violet-50/60"
+                        className="odd:bg-white even:bg-slate-100/80 hover:!bg-red-50 transition-colors"
                       >
-                        <td className="px-4 py-2">
+                        <td className="border-l-2 border-transparent px-4 py-1.5">
                           <button
                             type="button"
                             disabled={product.is_unlinked}
                             onClick={() => setSelected(product)}
-                            className="block text-left text-xs font-semibold leading-5 text-slate-800 hover:text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:text-slate-400"
+                            className="block text-left text-xs font-bold leading-4 text-slate-800 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:text-slate-400"
                           >
                             {product.name}
                           </button>
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-slate-500">
+                        <td className="whitespace-nowrap px-3 py-1.5 font-mono text-[11px] text-slate-500">
                           {product.sku || "—"}
                         </td>
                         <td className="px-3 py-1">
                           <CopyCode value={product.barcode} />
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2 text-center">
+                        <td className="whitespace-nowrap px-3 py-1.5 text-center">
                           <span
                             className={
                               product.has_damaged_shelf
@@ -610,14 +610,16 @@ export default function InventoryViewPanel({ branchId }: Props) {
                           </span>
                         </td>
                         {narrowedByShelf && (
-                          <td className="px-3 py-2 text-right font-mono text-sm font-semibold text-violet-700">
+                          <td className="px-3 py-1.5 text-right font-mono text-sm font-semibold text-red-700">
                             {number(product.matched_quantity)}
                           </td>
                         )}
                         <td
-                          className={`px-3 py-2 text-right font-mono text-[15px] font-bold tabular-nums ${product.total_quantity === 0 ? "text-red-600" : "text-slate-900"}`}
+                          className="whitespace-nowrap px-3 py-1 text-right"
                         >
-                          {number(product.total_quantity)}
+                          <span className={`inline-flex min-w-[64px] items-center justify-end gap-1 rounded-sm border px-2 py-1 font-mono text-sm font-bold tabular-nums ${product.total_quantity > 0 ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-700"}`}>
+                            {number(product.total_quantity)} <span className="font-sans text-[10px] font-medium">adet</span>
+                          </span>
                         </td>
                         <td className="py-1 pr-3 text-right">
                           <button
@@ -625,9 +627,9 @@ export default function InventoryViewPanel({ branchId }: Props) {
                             disabled={product.is_unlinked}
                             aria-label={`${product.name} stok detayını aç`}
                             onClick={() => setSelected(product)}
-                            className="inline-flex h-8 w-8 items-center justify-center border border-slate-200 bg-white text-slate-500 transition hover:border-violet-300 hover:bg-violet-50 hover:text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-40"
+                            className="inline-flex min-h-7 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm border border-slate-300 bg-white px-2 text-[11px] font-bold text-slate-700 transition hover:border-red-300 hover:bg-red-50 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-40"
                           >
-                            <ArrowRight size={14} />
+                            Detayı gör <ArrowRight size={13} />
                           </button>
                         </td>
                       </tr>
@@ -639,14 +641,14 @@ export default function InventoryViewPanel({ branchId }: Props) {
                 {shownRows.map((product) => (
                   <article
                     key={product.product_id}
-                    className="space-y-2 px-3 py-3"
+                    className="space-y-1.5 px-3 py-2 odd:bg-white even:bg-slate-100/80"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <h3 className="min-w-0 text-xs font-semibold leading-5 text-slate-800">
                         {product.name}
                       </h3>
-                      <span className="shrink-0 font-mono text-lg font-bold text-slate-900">
-                        {number(product.total_quantity)}
+                      <span className={`shrink-0 rounded-sm border px-2 py-1 font-mono text-sm font-bold ${product.total_quantity > 0 ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-700"}`}>
+                        {number(product.total_quantity)} adet
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -670,9 +672,9 @@ export default function InventoryViewPanel({ branchId }: Props) {
                         type="button"
                         disabled={product.is_unlinked}
                         onClick={() => setSelected(product)}
-                        className="inline-flex min-h-9 items-center gap-2 border border-violet-200 bg-violet-50 px-3 text-[11px] font-semibold text-violet-700 disabled:opacity-40"
+                        className="inline-flex min-h-9 items-center gap-2 border border-red-200 bg-red-50 px-3 text-[11px] font-semibold text-red-700 disabled:opacity-40"
                       >
-                        Stok detayı
+                        Detayı gör
                         <ArrowRight size={12} />
                       </button>
                     </div>
@@ -697,7 +699,7 @@ export default function InventoryViewPanel({ branchId }: Props) {
                   setPageSize(Number(event.target.value));
                   setPage(1);
                 }}
-                className="min-h-9 border border-slate-200 bg-white px-2 text-[11px] outline-none focus:ring-2 focus:ring-violet-500"
+                className="min-h-9 border border-slate-200 bg-white px-2 text-[11px] outline-none focus:ring-2 focus:ring-red-500"
               >
                 <option value={25}>25 / sayfa</option>
                 <option value={50}>50 / sayfa</option>
@@ -734,7 +736,7 @@ export default function InventoryViewPanel({ branchId }: Props) {
         </footer>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] leading-5 text-slate-400">
-        <span>Yalnızca bağlı şubenin raf stokları gösterilir.</span>
+        <span>Tüm kayıtlı ürünler listelenir; stok ve hareketler yalnızca bağlı şubeye aittir.</span>
         <span>
           {data
             ? `Son yükleme: ${new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit" }).format(new Date(data.loaded_at))}`
@@ -770,15 +772,15 @@ function Metric({
   label: string;
   value?: number;
   unit: string;
-  tone: "violet" | "slate" | "red";
+  tone: "brand" | "slate" | "red";
   icon: ReactNode;
   detail: string;
   onClick?: () => void;
   active?: boolean;
 }) {
   const border =
-    tone === "violet"
-      ? "border-l-violet-600"
+    tone === "brand"
+      ? "border-l-[#dc3545]"
       : tone === "red"
         ? "border-l-[#dc3545]"
         : "border-l-slate-400";
@@ -792,8 +794,8 @@ function Metric({
           className={
             tone === "red"
               ? "text-red-500"
-              : tone === "violet"
-                ? "text-violet-600"
+              : tone === "brand"
+                ? "text-[#dc3545]"
                 : "text-slate-400"
           }
         >
@@ -811,7 +813,7 @@ function Metric({
       <p className="mt-1 text-[10px] leading-5 text-slate-400">{detail}</p>
     </>
   );
-  const className = `min-w-0 border border-l-[3px] ${border} bg-white p-3 text-left ${active ? "ring-1 ring-violet-400" : ""} ${onClick ? "transition hover:bg-red-50/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500" : ""}`;
+  const className = `min-w-0 rounded-sm border border-slate-200 border-l-[3px] ${border} bg-white p-3 text-left shadow-sm ${active ? "ring-1 ring-red-400" : ""} ${onClick ? "transition hover:bg-red-50/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500" : ""}`;
   return onClick ? (
     <button
       type="button"
