@@ -66,6 +66,14 @@ export default function ManagementDashboard() {
   const [refreshError, setRefreshError] = useState("");
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
   const inFlightRef = useRef(false);
+  const [remainingDays, setRemainingDays] = useState<number | null>(null);
+  useEffect(() => {
+    const deadline = Date.parse("2026-12-10T00:00:00+03:00");
+    const update = () => setRemainingDays(Math.max(0, Math.ceil((deadline - Date.now()) / 86400000)));
+    update();
+    const timer = window.setInterval(update, 60000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const fetchedUserIdRef = useRef<string | null>(null);
   const userId = userProfile?.id;
@@ -168,7 +176,17 @@ export default function ManagementDashboard() {
       <main className="flex-1 w-full max-w-[1400px] mx-auto px-4 md:px-6 lg:px-8 py-6 flex flex-col gap-6 overflow-hidden pb-16">
         
         {/* Yenilenen ana başlık: iş akışı ve güncelleme bilgisi */}
-        <section className="relative overflow-hidden rounded-md border border-slate-800 border-l-[6px] border-l-[#dc3545] bg-[#101a2c] text-white shadow-xl shadow-slate-300/70">
+        <div className="overflow-hidden rounded-md shadow-xl shadow-slate-300/70">
+          <aside className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border border-orange-300 border-l-[6px] border-l-orange-500 bg-orange-100 px-4 py-2.5 text-orange-950">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <BellRing size={18} className="shrink-0 text-orange-700" aria-hidden="true" />
+              <p className="text-xs font-semibold leading-5">Logistock.space alan adının kullanım süresi sona ermektedir. Yıllık üyelik sona erdiği için 10 Aralık tarihi itibarıyla site erişime kapatılacaktır.</p>
+            </div>
+            <span className="shrink-0 whitespace-nowrap rounded border border-orange-300 bg-orange-200 px-3 py-1 text-xs font-extrabold tabular-nums text-orange-900">
+              {remainingDays === null ? "Kalan süre: —" : remainingDays > 0 ? `Kalan süre: ${remainingDays} gün` : "Süre doldu"}
+            </span>
+          </aside>
+        <section className="relative overflow-hidden border border-t-0 border-slate-800 border-l-[6px] border-l-[#dc3545] bg-[#101a2c] text-white">
           <div className="pointer-events-none absolute -right-24 -top-36 h-96 w-96 rounded-full bg-[#dc3545]/20 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-40 left-1/3 h-72 w-72 rounded-full bg-indigo-500/10 blur-3xl" />
           <div className="pointer-events-none absolute inset-0 opacity-[0.06] [background-image:linear-gradient(90deg,white_1px,transparent_1px),linear-gradient(white_1px,transparent_1px)] [background-size:40px_40px]" />
@@ -234,6 +252,7 @@ export default function ManagementDashboard() {
             </div>
           </div>
         </section>
+        </div>
         {refreshError && (
           <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-3 text-xs font-semibold text-amber-800">
             {refreshError}
