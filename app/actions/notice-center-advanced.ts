@@ -413,3 +413,21 @@ export async function manageAnnouncement(id: string, operation: "publish" | "arc
     return { ok: true, data: true };
   } catch (e) { return { ok: false, error: errorMessage(e) }; }
 }
+
+export async function getAttendanceNoticeAutomation(): Promise<Result<boolean>> {
+  try {
+    const ctx=await actor(); ensureDeveloper(ctx.developer);
+    const {data,error}=await ctx.db.from("wms_notice_automation_settings").select("attendance_enabled").eq("id",true).single();
+    if(error||!data)throw new Error("Otomasyon ayarı alınamadı.");
+    return {ok:true,data:Boolean(data.attendance_enabled)};
+  } catch(e){return {ok:false,error:errorMessage(e)};}
+}
+export async function setAttendanceNoticeAutomation(enabled:boolean): Promise<Result<boolean>> {
+  try {
+    const ctx=await actor(); ensureDeveloper(ctx.developer);
+    if(typeof enabled!=="boolean")throw new Error("Geçersiz ayar.");
+    const {data,error}=await ctx.db.from("wms_notice_automation_settings").update({attendance_enabled:enabled,updated_at:new Date().toISOString()}).eq("id",true).select("attendance_enabled").single();
+    if(error||!data)throw new Error("Otomasyon ayarı kaydedilemedi.");
+    return {ok:true,data:Boolean(data.attendance_enabled)};
+  }catch(e){return {ok:false,error:errorMessage(e)};}
+}
