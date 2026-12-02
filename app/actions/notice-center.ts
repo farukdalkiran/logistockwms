@@ -29,6 +29,7 @@ export type WmsAnnouncement = {
   body: string;
   image_url: string | null;
   target_branch_id: string | null;
+  target_user_id?: string | null;
   target_branch_ids?: string[] | null;
   expires_at?: string | null;
   deleted_at?: string | null;
@@ -83,10 +84,10 @@ export async function getNoticeCenterSnapshot(): Promise<Result<{
     const ctx = await actor();
     const now = new Date().toISOString();
     let query = ctx.db.from("wms_announcements")
-      .select("id,title,body,image_url,target_branch_id,target_branch_ids,expires_at,deleted_at,revision,is_active,published_at,created_at")
+      .select("id,title,body,image_url,target_branch_id,target_user_id,target_branch_ids,expires_at,deleted_at,revision,is_active,published_at,created_at")
       .order("published_at", { ascending: false }).limit(100);
     if (!ctx.isDeveloper) {
-      query = query.eq("is_active", true).lte("published_at", now).is("deleted_at", null);
+      query = query.eq("is_active", true).lte("published_at", now).is("deleted_at", null).or(`target_user_id.is.null,target_user_id.eq.${ctx.id}`);
     }
     const { data: announcements, error } = await query;
     if (error) throw new Error("Duyurular yüklenemedi.");
@@ -94,7 +95,7 @@ export async function getNoticeCenterSnapshot(): Promise<Result<{
       ? await ctx.db.from("branches").select("id,name").order("name")
       : { data: [] as { id: string; name: string }[], error: null };
     if (branchesResult.error) throw new Error("Şubeler alınamadı.");
-    const isTargeted = (a: WmsAnnouncement) => a.target_branch_ids
+    const isTargeted = (a: WmsAnnouncement) => a.target_user_id ? a.target_user_id === ctx.id : a.target_branch_ids
       ? Boolean(ctx.branchId && a.target_branch_ids.includes(ctx.branchId))
       : (!a.target_branch_id || a.target_branch_id === ctx.branchId);
     const visible = ((announcements ?? []) as WmsAnnouncement[]).filter(a =>
@@ -159,14 +160,14 @@ export async function acknowledgeWmsAnnouncement(id: string): Promise<Result<tru
     if (!isUuid(id)) throw new Error("Geçersiz duyuru.");
     const ctx = await actor();
     const { data, error } = await ctx.db.from("wms_announcements")
-      .select("revision,deleted_at,is_active,published_at,expires_at,target_branch_id,target_branch_ids")
+      .select("revision,deleted_at,is_active,published_at,expires_at,target_branch_id,target_branch_ids,target_user_id")
       .eq("id", id).maybeSingle();
     if (error || !data || data.deleted_at || !data.is_active ||
       Date.parse(data.published_at) > Date.now() ||
       (data.expires_at && Date.parse(data.expires_at) <= Date.now())) {
       throw new Error("Duyuru yayında değil.");
     }
-    const allowed = data.target_branch_ids
+    const allowed = data.target_user_id ? data.target_user_id === ctx.id : data.target_branch_ids
       ? Boolean(ctx.branchId && data.target_branch_ids.includes(ctx.branchId))
       : (!data.target_branch_id || ctx.branchId === data.target_branch_id);
     if (!allowed) throw new Error("Bu duyuru şubenize ait değil.");
