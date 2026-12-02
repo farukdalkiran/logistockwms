@@ -21,7 +21,7 @@ export type TicketMessage = {
 export type Announcement = {
   id: string; title: string; body: string; image_url: string | null;
   created_by: string | null; is_active: boolean; target_branch_id: string | null;
-  target_branch_ids: string[] | null; priority: AnnouncementPriority; revision: number;
+  target_branch_ids: string[] | null; target_user_id?: string | null; priority: AnnouncementPriority; revision: number;
   published_at: string; created_at: string; updated_at: string; expires_at: string | null;
   deleted_at: string | null;
 };
@@ -62,7 +62,8 @@ const text = (value: unknown, min: number, max: number, label: string) => {
   if (s.length < min || s.length > max) throw new Error(`${label} ${min}-${max} karakter olmalı.`);
   return s;
 };
-const isTargeted = (a: Announcement, branchId: string | null) => {
+const isTargeted = (a: Announcement, branchId: string | null, userId: string) => {
+  if (a.target_user_id) return a.target_user_id === userId;
   if (a.target_branch_ids !== null) return Boolean(branchId && a.target_branch_ids.includes(branchId));
   return !a.target_branch_id || a.target_branch_id === branchId;
 };
@@ -203,13 +204,13 @@ export async function manageAdvancedTicket(ticketId: string, input: {
 async function eligibleAnnouncements(ctx: Awaited<ReturnType<typeof actor>>) {
   let query = ctx.db.from("wms_announcements").select("*").order("created_at", { ascending: false }).limit(150);
   if (!ctx.developer) query = query.is("deleted_at", null).eq("is_active", true)
-    .lte("published_at", new Date().toISOString());
+    .lte("published_at", new Date().toISOString()).or(`target_user_id.is.null,target_user_id.eq.${ctx.id}`);
   const { data, error } = await query;
   if (error) throw error;
   const now = Date.now();
   return ((data || []) as Announcement[]).filter(a =>
     ctx.developer || (
-      (!a.expires_at || Date.parse(a.expires_at) > now) && isTargeted(a, ctx.branchId)
+      (!a.expires_at || Date.parse(a.expires_at) > now) && isTargeted(a, ctx.branchId, ctx.id)
     )
   );
 }
@@ -228,7 +229,7 @@ export async function getAdvancedAnnouncements(): Promise<Result<{
     ]);
     if (branchResult.error) throw branchResult.error;
     const ids = announcements.filter(a =>
-      a.is_active && !a.deleted_at && Date.parse(a.published_at) <= Date.now()
+      a.is_active && !a.deleted_at && Date.parse(a.published_at) <= Date.now() && (!a.expires_at || Date.parse(a.expires_at)>Date.now()) && isTargeted(a,ctx.branchId,ctx.id)
     ).map(a => a.id);
     const result = ids.length
       ? await ctx.db.from("wms_announcement_reads").select("announcement_id,revision")
@@ -253,7 +254,7 @@ export async function getAdvancedAnnouncements(): Promise<Result<{
         if (a && a.revision === read.revision) readsByAnnouncement.get(a.id)?.add(read.user_id);
       }
       for (const a of announcements) {
-        const targeted = people.filter(p => isTargeted(a, p.branch_id));
+        const targeted = people.filter(p => isTargeted(a, p.branch_id, p.id));
         const readSet = readsByAnnouncement.get(a.id)!;
         const seen = targeted.filter(p => readSet.has(p.id)).length;
         metrics[a.id] = {
@@ -276,7 +277,7 @@ export async function acknowledgeAdvancedAnnouncement(id: string): Promise<Resul
     const { data: announcement } = await ctx.db.from("wms_announcements").select("*").eq("id", id).maybeSingle();
     const a = announcement as Announcement | null;
     if (!a || a.deleted_at || !a.is_active || Date.parse(a.published_at) > Date.now()
-      || (a.expires_at && Date.parse(a.expires_at) <= Date.now()) || !isTargeted(a, ctx.branchId)) {
+      || (a.expires_at && Date.parse(a.expires_at) <= Date.now()) || !isTargeted(a, ctx.branchId, ctx.id)) {
       throw new Error("Duyuru artık erişilebilir değil.");
     }
     const { error } = await ctx.db.from("wms_announcement_reads").upsert({
@@ -309,7 +310,7 @@ export async function getAnnouncementInsights(id: string): Promise<Result<{
       .filter(r => r.revision === announcement.revision)
       .map(r => [r.user_id, r.read_at]));
     const people: ReadPerson[] = (profilesResult.data || [])
-      .filter(p => isTargeted(announcement, p.branch_id))
+      .filter(p => isTargeted(announcement, p.branch_id, p.id))
       .map(p => ({ id: p.id, name: p.full_name || "İsimsiz kullanıcı",
         branch: branches.get(p.branch_id || "") || "Merkez / Global", read_at: readMap.get(p.id) || null }));
     const seen = people.filter(p => p.read_at);
@@ -411,4 +412,22 @@ export async function manageAnnouncement(id: string, operation: "publish" | "arc
     if (error) throw error;
     return { ok: true, data: true };
   } catch (e) { return { ok: false, error: errorMessage(e) }; }
+}
+
+export async function getAttendanceNoticeAutomation(): Promise<Result<boolean>> {
+  try {
+    const ctx=await actor(); ensureDeveloper(ctx.developer);
+    const {data,error}=await ctx.db.from("wms_notice_automation_settings").select("attendance_enabled").eq("id",true).single();
+    if(error||!data)throw new Error("Otomasyon ayarı alınamadı.");
+    return {ok:true,data:Boolean(data.attendance_enabled)};
+  } catch(e){return {ok:false,error:errorMessage(e)};}
+}
+export async function setAttendanceNoticeAutomation(enabled:boolean): Promise<Result<boolean>> {
+  try {
+    const ctx=await actor(); ensureDeveloper(ctx.developer);
+    if(typeof enabled!=="boolean")throw new Error("Geçersiz ayar.");
+    const {data,error}=await ctx.db.from("wms_notice_automation_settings").update({attendance_enabled:enabled,updated_at:new Date().toISOString()}).eq("id",true).select("attendance_enabled").single();
+    if(error||!data)throw new Error("Otomasyon ayarı kaydedilemedi.");
+    return {ok:true,data:Boolean(data.attendance_enabled)};
+  }catch(e){return {ok:false,error:errorMessage(e)};}
 }
