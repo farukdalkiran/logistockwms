@@ -13,8 +13,11 @@ import { NoticeCenterProvider } from "@/components/providers/NoticeCenterProvide
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://www.logistockwms.site"),
   title: "LogiStock WMS",
-  description: "Warehouse Management System",
+  description: "LogiStock WMS, kurumsal depo ve stok yönetim sistemi.",
+  robots: { index: false, follow: false },
+  icons: { icon: { url: "/favicon.png", type: "image/png" } },
 };
 
 // 1. WMS Oturum Verisinin Mimari İskeleti (Type Definition)
@@ -78,9 +81,6 @@ export default async function RootLayout({
 
   return (
     <html lang="tr">
-      <head>
-        <link rel="icon" href="/favicon.png" type="image/svg+xml" />
-      </head>
       <body className={inter.className}>
         <AuthProvider>
           {/* TÜM UYGULAMAYI SARAN WMS ŞUBE KİLİDİ */}
