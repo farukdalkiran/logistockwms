@@ -88,7 +88,9 @@ export function NoticeCenterProvider({ children }: { children: ReactNode }) {
     const refresh=()=>{if(document.visibilityState==="visible")void load();};
     const timer=window.setInterval(refresh,5*60*1000);
     document.addEventListener("visibilitychange",refresh);
-    return()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",refresh);};
+    const changed=()=>{void load(true);};
+    window.addEventListener("wms-notices-changed",changed);
+    return()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",refresh);window.removeEventListener("wms-notices-changed",changed);};
   },[userId,load]);
   const openSupport=useCallback(()=>{setOpen(false);setPopup(null);setSupport(true);},[]);
   const openAnnouncements=useCallback(()=>{setSupport(false);setOpen(true);void load(true);},[load]);
