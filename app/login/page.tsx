@@ -116,7 +116,8 @@ export default function LoginPage() {
                 WMS
               </span>
             </div>
-            <p className="text-xs text-slate-400 font-extrabold mt-2 tracking-widest uppercase">Depo Yönetim Sistemi</p>
+            <h1 className="text-xs text-slate-500 font-extrabold mt-2 tracking-widest uppercase">LogiStock WMS · Depo Yönetim Sistemi</h1>
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-500">Stok, sevkiyat ve depo operasyonları için kurumsal yönetim platformu. Yetkili kullanıcı girişi.</p>
           </div>
 
           {/* HATA VE BAŞARI MESAJLARI */}

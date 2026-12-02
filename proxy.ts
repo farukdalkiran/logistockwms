@@ -13,6 +13,8 @@ export async function proxy(req: NextRequest) {
 
   // 1. STATİK DOSYALAR VE API İSTİSNALARI (Performans)
   if (
+    path === "/robots.txt" ||
+    path === "/sitemap.xml" ||
     path.startsWith("/_next") ||
     path.startsWith("/favicon.ico") ||
     path.match(/\.(png|jpg|jpeg|gif|svg)$/)
@@ -76,7 +78,10 @@ export async function proxy(req: NextRequest) {
   if (!user) {
     if (path !== "/login") {
       const loginUrl = new URL("/login", req.url);
-      loginUrl.searchParams.set("reason", "session_expired"); 
+      // A fresh visit to the public entry point should resolve to the canonical login URL.
+      if (path !== "/" || req.cookies.getAll().some(cookie => cookie.name.startsWith("sb-"))) {
+        loginUrl.searchParams.set("reason", "session_expired");
+      } 
       return NextResponse.redirect(loginUrl);
     }
     return res;
