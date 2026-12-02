@@ -35,8 +35,9 @@ function tag(text:string,tone="border-slate-200 bg-slate-100 text-slate-700"){
 }
 function dateLocal(iso:string|null|undefined) {
   if(!iso) return "";
-  const d=new Date(iso),pad=(x:number)=>String(x).padStart(2,"0");
-  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const parts=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Istanbul",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(iso));
+  const get=(type:string)=>parts.find(p=>p.type===type)?.value??"";
+  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
 }
 function downloadReport(name:string,rows:string[][]) {
   const content="\uFEFF"+rows.map(row=>row.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(";")).join("\r\n");
@@ -249,7 +250,7 @@ function SupportView({onChanged}:{onChanged:()=>void}) {
   </div>;
 }
 
-function AnnouncementView({onChanged}:{onChanged:()=>void}) {
+export function AnnouncementView({onChanged}:{onChanged:()=>void}) {
   const [announcements,setAnnouncements]=useState<Announcement[]>([]);
   const [branches,setBranches]=useState<Branch[]>([]);
   const [developer,setDeveloper]=useState(false);
@@ -294,8 +295,8 @@ function AnnouncementView({onChanged}:{onChanged:()=>void}) {
     const form=new FormData(e.currentTarget);
     form.set("title",title);form.set("body",body);form.set("priority",priority);
     form.set("target_branch_ids",targets.join(","));form.set("is_active",String(isActive));
-    form.set("published_at",published?new Date(published).toISOString():"");
-    form.set("expires_at",expiry?new Date(expiry).toISOString():"");
+    form.set("published_at",published?new Date(published+"+03:00").toISOString():"");
+    form.set("expires_at",expiry?new Date(expiry+"+03:00").toISOString():"");
     form.set("remove_image",String(imageRemove));
     if(editing)form.set("id",editing.id);
     const r=await saveManagedAnnouncement(form);setBusy(false);
@@ -327,7 +328,7 @@ function AnnouncementView({onChanged}:{onChanged:()=>void}) {
     const matches=(a.title+" "+a.body).toLocaleLowerCase("tr-TR").includes(search.toLocaleLowerCase("tr-TR"));
     return matches&&(viewFilter==="ALL"||(viewFilter==="ACTIVE"?a.is_active:!a.is_active));
   });
-  const branchLabel=(a:Announcement)=>{const ids=a.target_branch_ids??(a.target_branch_id?[a.target_branch_id]:[]);
+  const branchLabel=(a:Announcement)=>{if(a.target_user_id)return "Kişiye özel";const ids=a.target_branch_ids??(a.target_branch_id?[a.target_branch_id]:[]);
     return !ids.length?"Tüm şubeler":ids.map(id=>branches.find(b=>b.id===id)?.name||"Şube").join(", ");
   };
   return <div className="space-y-4">
@@ -370,9 +371,9 @@ function AnnouncementView({onChanged}:{onChanged:()=>void}) {
           <p className="mt-2 text-xs font-semibold text-slate-600">{targets.length?targets.length+" şube seçildi":"Genel duyuru · Tüm şubeler"}</p>
         </section>
         <section className="space-y-3 rounded-[5px] border border-slate-200 bg-slate-50 p-4">
-          <label className="block text-sm font-semibold text-slate-700">Yayın tarihi (boşsa şimdi)
+          <label className="block text-sm font-semibold text-slate-700">Yayın tarihi (Türkiye saati; boşsa şimdi)
             <input type="datetime-local" className={`${INPUT} mt-2`} value={published} onChange={e=>setPublished(e.target.value)}/></label>
-          <label className="block text-sm font-semibold text-slate-700">Bitiş tarihi (isteğe bağlı)
+          <label className="block text-sm font-semibold text-slate-700">Bitiş tarihi (Türkiye saati; isteğe bağlı)
             <input type="datetime-local" className={`${INPUT} mt-2`} value={expiry} onChange={e=>setExpiry(e.target.value)}/></label>
           <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
             <input type="checkbox" checked={isActive} onChange={e=>setIsActive(e.target.checked)}/>Yayın aktif (işaret kaldırılırsa taslak/arşiv)
@@ -400,7 +401,7 @@ function AnnouncementView({onChanged}:{onChanged:()=>void}) {
         <div className="space-y-3 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             {tag(a.priority==="URGENT"?"Acil":a.priority==="IMPORTANT"?"Önemli":"Normal",a.priority==="URGENT"?"border-rose-200 bg-rose-50 text-rose-700":"border-slate-200 bg-slate-100 text-slate-700")}
-            {tag(a.is_active?"Yayında":"Yayından kaldırıldı",a.is_active?"border-emerald-200 bg-emerald-50 text-emerald-800":"border-slate-200 bg-slate-100 text-slate-600")}
+            {tag(a.is_active&&Date.parse(a.published_at)>Date.now()?"Planlandı":a.is_active?"Yayında":"Yayından kaldırıldı",a.is_active?"border-emerald-200 bg-emerald-50 text-emerald-800":"border-slate-200 bg-slate-100 text-slate-600")}
           </div>
           <h4 className="break-words text-base font-bold text-slate-900">{a.title}</h4>
           <p className="whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{a.body}</p>
