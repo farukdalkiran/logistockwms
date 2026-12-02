@@ -246,11 +246,11 @@ export const Navbar = () => {
                 )}
               </button>
               <button type="button" onClick={openAnnouncements} title="Duyurular" aria-label="Duyuru merkezini aç"
-                className="relative flex items-center gap-1.5 rounded px-2 py-1.5 text-slate-400 transition-colors hover:bg-slate-800/80 hover:text-white">
-                <BellRing size={16} className={unreadCount > 0 ? "text-amber-400" : ""} />
+                className="relative flex md:hidden items-center gap-1.5 rounded px-2 py-1.5 text-slate-400 transition-colors hover:bg-slate-800/80 hover:text-white">
+                <BellRing size={16} className={unreadCount > 0 ? "text-[#dc3545]" : ""} />
                 <span className="hidden text-[10px] font-bold uppercase tracking-wider md:inline">Duyurular</span>
                 {unreadCount > 0 && (
-                  <span className="inline-flex min-w-[17px] items-center justify-center rounded-full bg-amber-500 px-1 py-0.5 text-[9px] font-black leading-none text-slate-950">{unreadCount > 99 ? "99+" : unreadCount}</span>
+                  <span className="inline-flex min-w-[17px] items-center justify-center rounded-[4px] border border-[#dc3545] bg-white px-1 py-0.5 text-[9px] font-black leading-none text-[#dc3545]">{unreadCount > 99 ? "99+" : unreadCount}</span>
                 )}
               </button>
               <button onClick={toggleFullScreen} className="text-slate-400 hover:text-white transition-colors p-1.5 hover:bg-slate-800/80 rounded">
