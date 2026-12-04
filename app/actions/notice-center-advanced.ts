@@ -264,7 +264,11 @@ export async function getAdvancedAnnouncements(): Promise<Result<{
       }
     }
     return { ok: true, data: {
-      announcements, branches: (branchResult.data || []) as Branch[], developer: ctx.developer,
+      announcements: await Promise.all(announcements.map(async a => {
+        if (a.image_url !== 'storage:img/emreduyuru.jpeg') return a;
+        const { data } = await ctx.db.storage.from('img').createSignedUrl('emreduyuru.jpeg', 3600);
+        return { ...a, image_url: data?.signedUrl ?? null };
+      })), branches: (branchResult.data || []) as Branch[], developer: ctx.developer,
       unreadIds: announcements.filter(a => ids.includes(a.id) && readMap.get(a.id) !== a.revision).map(a => a.id),
       metrics,
     } };

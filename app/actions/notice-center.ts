@@ -144,7 +144,11 @@ export async function getNoticeCenterSnapshot(): Promise<Result<{
       ok: true,
       data: {
         developer: ctx.isDeveloper,
-        announcements: visible,
+        announcements: await Promise.all(visible.map(async a => {
+          if (a.image_url !== 'storage:img/emreduyuru.jpeg') return a;
+          const { data } = await ctx.db.storage.from('img').createSignedUrl('emreduyuru.jpeg', 3600);
+          return { ...a, image_url: data?.signedUrl ?? null };
+        })),
         branches: (branchesResult.data ?? []) as { id: string; name: string }[],
         unreadIds: current.filter(a => versions.get(a.id) !== (a.revision ?? 1)).map(a => a.id),
         openTicketCount: supportIndicator,

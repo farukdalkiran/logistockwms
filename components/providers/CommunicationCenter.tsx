@@ -397,7 +397,7 @@ export function AnnouncementView({onChanged}:{onChanged:()=>void}) {
     {!loading&&filtered.length===0&&<p className={`${BOX} p-5 text-sm text-slate-600`}>Duyuru bulunmuyor.</p>}
     <div className="grid gap-3 md:grid-cols-2">
       {filtered.map(a=><article key={a.id} className={`${BOX} min-w-0 overflow-hidden`}>
-        {a.image_url&&<img src={a.image_url} alt="Duyuru görseli" className="h-40 w-full border-b border-slate-100 bg-slate-50 object-contain"/>}
+        {a.image_url&&<img src={a.image_url} alt="Duyuru görseli" className="h-64 sm:h-80 w-full border-b border-slate-100 bg-slate-50 object-cover object-center"/>}
         <div className="space-y-3 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             {tag(a.priority==="URGENT"?"Acil":a.priority==="IMPORTANT"?"Önemli":"Normal",a.priority==="URGENT"?"border-rose-200 bg-rose-50 text-rose-700":"border-slate-200 bg-slate-100 text-slate-700")}
