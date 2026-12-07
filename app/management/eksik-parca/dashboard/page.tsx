@@ -47,9 +47,9 @@ function StackedGraph({ daily }: { daily: CargoDaily[] }) {
   const max = Math.max(1, ...daily.map((x) => x.count));
   return <div className="w-full overflow-x-auto pb-2">
     <div className="flex h-64 min-w-[580px] items-end gap-1.5 border-b border-slate-200 px-1 pt-7 sm:h-72 sm:gap-2">
-      {daily.map((day) => <div key={day.date} title={`${fmtFullDay(day.date)} · ${day.count} işlem · ${day.success} başarılı / ${day.missing} eksik / ${day.returned} iade`} className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
+      {daily.map((day) => <div key={day.date} title={`${fmtFullDay(day.date)} · ${day.count} işlem · ${day.success} başarılı / ${day.missing} eksik / ${day.returned} iade / iptal`} className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
         <div className="absolute bottom-full z-20 mb-2 hidden min-w-44 rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-[11px] leading-5 text-white shadow-xl group-hover:block group-focus-within:block">
-          <strong>{fmtFullDay(day.date)}</strong><div>Toplam: {day.count}</div><div>Başarılı: {day.success} · Eksik: {day.missing} · İade: {day.returned}</div>
+          <strong>{fmtFullDay(day.date)}</strong><div>Toplam: {day.count}</div><div>Başarılı: {day.success} · Eksik: {day.missing} · İade / İptal: {day.returned}</div>
         </div>
         <div className="relative flex w-full max-w-11 flex-col justify-end overflow-hidden rounded-t-md bg-slate-100 transition-all duration-500 group-hover:brightness-110" style={{ height: `${Math.max(day.count ? 4 : 0, day.count / max * 85)}%` }}>
           {day.count > 0 && <>
@@ -102,7 +102,7 @@ export default function TrackingPerformancePanel({ employeeId }: { employeeId?: 
     if (!data?.daily.length) return;
     setExporting(true);
     try {
-      const headings = ["Tarih", "Toplam İşlem", "Başarılı", "Eksik Adres", "İade", "Benzersiz Gönderi", "İlk İşlem", "Son İşlem"];
+      const headings = ["Tarih", "Toplam İşlem", "Başarılı", "Eksik Adres", "İade / İptal", "Benzersiz Gönderi", "İlk İşlem", "Son İşlem"];
       const rows = data.daily.map((d) => [d.date, d.count, d.success, d.missing, d.returned, d.unique, d.first_time, d.last_time]);
       const content = "\uFEFF" + [headings, ...rows].map((row) => row.map(csv).join(";")).join("\r\n");
       const link = document.createElement("a"); const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
@@ -155,7 +155,7 @@ export default function TrackingPerformancePanel({ employeeId }: { employeeId?: 
         <StatCard title="Benzersiz gönderi" value={fmt(overview?.uniqueShipments || 0)} note="Delivery + SD bazında" icon={<Package className="h-4 w-4"/>} tone="purple" />
         <StatCard title="Başarılı" value={fmt(overview?.success || 0)} note="Son durum: başarılı" icon={<CheckCircle2 className="h-4 w-4"/>} tone="green" />
         <StatCard title="Eksik bilgi" value={fmt(overview?.missing || 0)} note="missing_address = true" icon={<AlertTriangle className="h-4 w-4"/>} tone="amber" />
-        <StatCard title="İade" value={fmt(overview?.returned || 0)} note="is_returned = true" icon={<RotateCcw className="h-4 w-4"/>} tone="rose" />
+        <StatCard title="İade / İptal" value={fmt(overview?.returned || 0)} note="is_returned veya is_cancelled = true" icon={<RotateCcw className="h-4 w-4"/>} tone="rose" />
         <StatCard title="Başarı oranı" value={`%${fmt(overview?.successRate || 0)}`} note="Benzersiz gönderiler içinde" icon={<Gauge className="h-4 w-4"/>} tone="slate" />
       </div>
 
@@ -175,7 +175,7 @@ export default function TrackingPerformancePanel({ employeeId }: { employeeId?: 
               <div className="bg-gradient-to-r from-rose-600 to-pink-400" style={{ width: `${global.returned / global.uniqueShipments * 100}%` }} />
             </>}
           </div>
-          <p className="mt-2 text-xs text-slate-500">Dönem dağılımı: {fmt(global?.success || 0)} başarılı · {fmt(global?.missing || 0)} eksik · {fmt(global?.returned || 0)} iade</p>
+          <p className="mt-2 text-xs text-slate-500">Dönem dağılımı: {fmt(global?.success || 0)} başarılı · {fmt(global?.missing || 0)} eksik · {fmt(global?.returned || 0)} iade / iptal</p>
         </div>
         <div className="relative overflow-hidden rounded-xl border border-indigo-300 bg-gradient-to-br from-indigo-700 via-blue-700 to-cyan-700 p-5 text-white shadow-lg">
           <div className="pointer-events-none absolute -right-20 -top-20 h-48 w-48 rounded-full border-[25px] border-white/10" />
@@ -191,7 +191,7 @@ export default function TrackingPerformancePanel({ employeeId }: { employeeId?: 
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(320px,1fr)]">
         <section className={PANEL}>
-          <PanelTitle icon={<TrendingUp className="h-4 w-4"/>} title="Günlük gönderi hareketleri" subtitle="Günlük olay/kayıt sayısı; renkler gönderi durumunu gösterir" right={<div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600"><span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-teal-500"/>Başarılı</span><span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-amber-400"/>Eksik</span><span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-rose-500"/>İade</span></div>} />
+          <PanelTitle icon={<TrendingUp className="h-4 w-4"/>} title="Günlük gönderi hareketleri" subtitle="Günlük olay/kayıt sayısı; renkler gönderi durumunu gösterir" right={<div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600"><span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-teal-500"/>Başarılı</span><span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-amber-400"/>Eksik</span><span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-rose-500"/>İade / İptal</span></div>} />
           <div className="p-4 sm:p-5"><StackedGraph daily={data.daily}/><p className="mt-2 text-xs text-slate-500">Uzun tarih aralıklarında grafiği yatay kaydırabilirsin. Üzerine gelerek günlük ayrıntıyı görüntüle.</p></div>
         </section>
         <section className={PANEL}>
@@ -207,9 +207,9 @@ export default function TrackingPerformancePanel({ employeeId }: { employeeId?: 
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className={PANEL}>
-          <PanelTitle icon={<AlertTriangle className="h-4 w-4"/>} title="Eksik bilgi ve iade nedenleri" subtitle="Seçilen dönemdeki gönderilerin son durum açıklamaları" />
+          <PanelTitle icon={<AlertTriangle className="h-4 w-4"/>} title="Eksik bilgi ve iade / iptal nedenleri" subtitle="Seçilen dönemdeki gönderilerin son durum açıklamaları" />
           <div className="space-y-3 p-4 sm:p-5">
-            {data.reasons.length === 0 ? <p className="text-sm text-slate-500">Bu dönemde gerekçeli eksik bilgi veya iade bulunmuyor.</p> : data.reasons.slice(0, 9).map((r) => {
+            {data.reasons.length === 0 ? <p className="text-sm text-slate-500">Bu dönemde gerekçeli eksik bilgi veya iade / iptal bulunmuyor.</p> : data.reasons.slice(0, 9).map((r) => {
               const max = Math.max(1, data.reasons[0].count);
               return <div key={r.reason} className="space-y-1.5"><div className="flex items-center justify-between gap-2 text-xs"><span className="font-semibold text-slate-700">{r.reason}</span><span className="font-bold tabular-nums">{fmt(r.count)}</span></div><div className="h-2.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-gradient-to-r from-amber-500 via-orange-400 to-rose-500 transition-all duration-700" style={{ width: `${r.count / max * 100}%` }} /></div></div>;
             })}
@@ -226,10 +226,10 @@ export default function TrackingPerformancePanel({ employeeId }: { employeeId?: 
 
       <section className={PANEL}>
         <PanelTitle icon={<Truck className="h-4 w-4"/>} title="Günlük operasyon dökümü" subtitle="CSV çıktısı bu tablodaki tarih aralığı ve sütunlardan oluşturulur" right={<span className="rounded-md border border-indigo-100 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">{data.daily.length} gün</span>}/>
-        <div className="w-full overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead><tr className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500"><th className="px-4 py-3">Tarih</th><th className="px-3 py-3 text-center">İşlem</th><th className="px-3 py-3 text-center">Benzersiz</th><th className="px-3 py-3 text-center">Başarılı</th><th className="px-3 py-3 text-center">Eksik</th><th className="px-3 py-3 text-center">İade</th><th className="px-3 py-3 text-center">İlk / Son</th></tr></thead><tbody className="divide-y divide-slate-100">{filteredDaily.slice(0, visible).map((d) => <tr key={d.date} className="transition-colors hover:bg-indigo-50/40"><td className="whitespace-nowrap px-4 py-3 font-semibold">{fmtFullDay(d.date)}</td><td className="px-3 py-3 text-center font-bold tabular-nums">{fmt(d.count)}</td><td className="px-3 py-3 text-center tabular-nums">{fmt(d.unique)}</td><td className="px-3 py-3 text-center"><span className={`${ROW_PILL} border-emerald-200 bg-emerald-50 text-emerald-700`}>{fmt(d.success)}</span></td><td className="px-3 py-3 text-center"><span className={`${ROW_PILL} border-amber-200 bg-amber-50 text-amber-700`}>{fmt(d.missing)}</span></td><td className="px-3 py-3 text-center"><span className={`${ROW_PILL} border-rose-200 bg-rose-50 text-rose-700`}>{fmt(d.returned)}</span></td><td className="whitespace-nowrap px-3 py-3 text-center text-xs text-slate-600">{d.first_time} / {d.last_time}</td></tr>)}</tbody></table></div>
+        <div className="w-full overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead><tr className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500"><th className="px-4 py-3">Tarih</th><th className="px-3 py-3 text-center">İşlem</th><th className="px-3 py-3 text-center">Benzersiz</th><th className="px-3 py-3 text-center">Başarılı</th><th className="px-3 py-3 text-center">Eksik</th><th className="px-3 py-3 text-center">İade / İptal</th><th className="px-3 py-3 text-center">İlk / Son</th></tr></thead><tbody className="divide-y divide-slate-100">{filteredDaily.slice(0, visible).map((d) => <tr key={d.date} className="transition-colors hover:bg-indigo-50/40"><td className="whitespace-nowrap px-4 py-3 font-semibold">{fmtFullDay(d.date)}</td><td className="px-3 py-3 text-center font-bold tabular-nums">{fmt(d.count)}</td><td className="px-3 py-3 text-center tabular-nums">{fmt(d.unique)}</td><td className="px-3 py-3 text-center"><span className={`${ROW_PILL} border-emerald-200 bg-emerald-50 text-emerald-700`}>{fmt(d.success)}</span></td><td className="px-3 py-3 text-center"><span className={`${ROW_PILL} border-amber-200 bg-amber-50 text-amber-700`}>{fmt(d.missing)}</span></td><td className="px-3 py-3 text-center"><span className={`${ROW_PILL} border-rose-200 bg-rose-50 text-rose-700`}>{fmt(d.returned)}</span></td><td className="whitespace-nowrap px-3 py-3 text-center text-xs text-slate-600">{d.first_time} / {d.last_time}</td></tr>)}</tbody></table></div>
         {visible < filteredDaily.length && <div className="border-t border-slate-200 p-3 text-center"><button onClick={() => setVisible((n) => n + 21)} className="rounded-md border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-bold text-indigo-700 hover:bg-indigo-100">Daha fazla gün göster</button></div>}
       </section>
-      <footer className="rounded-lg border border-slate-200 bg-gradient-to-r from-slate-50 to-indigo-50/40 px-4 py-3 text-xs leading-5 text-slate-600"><ShieldCheck className="mr-1 inline h-4 w-4 text-indigo-600"/> Kaynak: <code>public.cargo_records</code>. Veriler yalnızca seçilen tarih aralığından yüklenir; tüm geçmiş otomatik taranmaz. Grafikler tüm işlem kayıtlarını; durum KPI’ları ise aynı Delivery Number + SD Document için en yeni kaydı esas alır. Başarılı durum, iki hata bayrağı da <code>true</code> olmayan kayıttır. Bu ekran personel bazlı hız veya iş süresi ölçmez; tabloda çalışan kimliği bulunmuyor.</footer>
+      <footer className="rounded-lg border border-slate-200 bg-gradient-to-r from-slate-50 to-indigo-50/40 px-4 py-3 text-xs leading-5 text-slate-600"><ShieldCheck className="mr-1 inline h-4 w-4 text-indigo-600"/> Kaynak: <code>public.cargo_records</code>. Veriler yalnızca seçilen tarih aralığından yüklenir; tüm geçmiş otomatik taranmaz. Grafikler tüm işlem kayıtlarını; durum KPI’ları ise aynı Delivery Number + SD Document için en yeni kaydı esas alır. Başarılı durum, durum bayrakları da <code>true</code> olmayan kayıttır. Bu ekran personel bazlı hız veya iş süresi ölçmez; tabloda çalışan kimliği bulunmuyor.</footer>
     </>}
   </main>;
 }

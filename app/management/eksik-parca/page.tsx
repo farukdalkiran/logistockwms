@@ -82,6 +82,20 @@ const quickLinks = [
     labelColor: "text-orange-700",
     numberColor: "text-orange-100",
   },
+  {
+    title: "Geçici Profil Havuzu",
+    description: "Toplu Excel yükleme, Delivery Number ile iade/iptal ve birleşik Excel çıktısı.",
+    href: "/management/eksik-parca/temp-pool",
+    icon: Boxes,
+    number: "04",
+    category: "GEÇİCİ OPERASYON",
+    primary: "#DC3545",
+    secondary: "#f97316",
+    iconBg: "bg-red-600",
+    surface: "bg-red-50/60",
+    labelColor: "text-red-700",
+    numberColor: "text-red-100",
+  }
 ];
 
 const features = [
@@ -402,7 +416,7 @@ export default function EksikParcaHomePage() {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             {quickLinks.map((item) => {
               const Icon = item.icon;
 
