@@ -21,10 +21,10 @@ export async function importPoolRows(rows:Record<string,string>[],source:string)
   return {count:Number(data)};
  }catch(e){return fail(e);}
 }
-export async function markPoolDelivery(delivery:string,status:"returned"|"cancelled") {
+export async function markPoolDelivery(delivery:string,status:"returned"|"missing") {
  try {
   const {db,actor}=await authorized();
-  if(!/^\d{7,20}$/.test(delivery)||!["returned","cancelled"].includes(status))throw new Error("Geçersiz Delivery Number / işlem.");
+  if(!/^\d{7,20}$/.test(delivery)||!["returned","missing"].includes(status))throw new Error("Geçersiz Delivery Number / işlem.");
   const {data,error}=await db.rpc("wms_pool_mark",{p_delivery:delivery,p_status:status,p_actor:actor});if(error)throw error;
   revalidatePath("/management/eksik-parca/search");
   return {id:String(data)};
@@ -36,9 +36,9 @@ export async function poolOverview(page:number,search:string,status:string) {
   const query=db.from("missing_parts_pool_deliveries");
   let listing=query.select("delivery_number,status,processed_at",{count:"exact"});
   if(search) {if(!/^\d{1,20}$/.test(search))throw new Error("Delivery Number sayısal olmalı.");listing=listing.like("delivery_number","%"+search+"%");}
-  if(["pending","returned","cancelled"].includes(status))listing=listing.eq("status",status);
+  if(["pending","returned","missing","cancelled"].includes(status))listing=listing.eq("status",status);
   const offset=Math.max(0,Math.floor(page))*50;
-  const [list,...counts]=await Promise.all([listing.order("delivery_number").range(offset,offset+49),...["pending","returned","cancelled"].map(s=>db.from("missing_parts_pool_deliveries").select("delivery_number",{count:"exact",head:true}).eq("status",s)),db.from("missing_parts_pool_rows").select("id",{count:"exact",head:true})]);
+  const [list,...counts]=await Promise.all([listing.order("delivery_number").range(offset,offset+49),...["pending","returned","missing","cancelled"].map(s=>db.from("missing_parts_pool_deliveries").select("delivery_number",{count:"exact",head:true}).eq("status",s)),db.from("missing_parts_pool_rows").select("id",{count:"exact",head:true})]);
   for(const r of [list,...counts])if(r.error)throw r.error;
   return {rows:list.data??[],total:list.count??0,counts:counts.map(c=>c.count??0)};
  }catch(e){return fail(e);}
@@ -47,7 +47,7 @@ export async function poolExportPage(after:number,status:string) {
  try {
   const {db}=await authorized();
   let q=db.from("missing_parts_pool_rows").select("id,cells,sources,missing_parts_pool_deliveries!inner(status,processed_at)").gt("id",after).order("id").limit(250);
-  if(["pending","returned","cancelled"].includes(status))q=q.eq("missing_parts_pool_deliveries.status",status);
+  if(["pending","returned","missing","cancelled"].includes(status))q=q.eq("missing_parts_pool_deliveries.status",status);
   const {data,error}=await q;if(error)throw error;
   return {rows:data??[]};
  }catch(e){return fail(e);}

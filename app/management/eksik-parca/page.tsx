@@ -84,7 +84,7 @@ const quickLinks = [
   },
   {
     title: "Geçici Profil Havuzu",
-    description: "Toplu Excel yükleme, Delivery Number ile iade/iptal ve birleşik Excel çıktısı.",
+    description: "Toplu Excel yükleme, Delivery Number ile iade/eksik bilgi ve birleşik Excel çıktısı.",
     href: "/management/eksik-parca/temp-pool",
     icon: Boxes,
     number: "04",
