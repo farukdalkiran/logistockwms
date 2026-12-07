@@ -2,7 +2,7 @@
 import {useState,useEffect,useRef,useCallback} from "react";
 import Link from "next/link";
 import * as XLSX from "xlsx";
-import {parseWorkbook,columns} from "@/lib/missing-parts-pool";
+import {parseWorkbook} from "@/lib/missing-parts-pool";
 import {importPoolRows,markPoolDelivery,poolOverview,poolExportPage} from "@/app/actions/missing-parts-pool";
 const labels:Record<string,string>={pending:"Bekliyor",returned:"İade",missing:"Eksik Bilgi",cancelled:"İptal (eski)"};
 const btn="rounded border border-slate-300 bg-white px-4 py-2 text-sm font-bold disabled:opacity-50 hover:bg-slate-100";
@@ -51,9 +51,9 @@ export default function PoolPage(){
     for(const x of r.rows){const rel=x.missing_parts_pool_deliveries as unknown as {status:string;processed_at:string|null};all.push({...x.cells,"WMS Durum":labels[rel.status]??rel.status,"WMS İşlem zamanı":rel.processed_at??"","WMS Kaynak profiller":x.sources.join(" | ")});after=Number(x.id);}
     setProgress(all.length+" satır hazırlanıyor");}
    if(!all.length)throw new Error("Dışa aktarılacak kayıt yok.");
-   const meta=["WMS Durum","WMS İşlem zamanı","WMS Kaynak profiller"];
-   const extra=Array.from(new Set(all.flatMap(r=>Object.keys(r)))).filter(k=>!columns.includes(k)&&!meta.includes(k));
-   const headers=[...columns,...extra,...meta];const wb=XLSX.utils.book_new();
+   // Explicit export allowlist: no address, contact or SD order identifiers, including unknown source columns.
+   const headers=["Delivery number","Shipment number","Customer name","Customer material","Material","Text","Quantity","UoM","Export price","Export price currency","Country of origin","Commodity Code from Plant","Net Weight(gm)","Invoice","WMS Durum","WMS İşlem zamanı","WMS Kaynak profiller"];
+   const wb=XLSX.utils.book_new();
    for(let i=0;i<all.length;i+=1000000){const ws=XLSX.utils.aoa_to_sheet([headers,...all.slice(i,i+1000000).map(r=>headers.map(h=>r[h]??""))]);ws["!autofilter"]={ref:ws["!ref"]!};XLSX.utils.book_append_sheet(wb,ws,"Kayıtlar "+(i/1000000+1));}
    XLSX.writeFile(wb,"eksik-parca-havuzu-"+filter+".xlsx");setProgress(all.length+" satır dışa aktarıldı.");
   }catch(e){setFailure(true);setMessage(String(e));}finally{stop();}
