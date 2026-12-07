@@ -51,11 +51,25 @@ export default function PoolPage(){
     for(const x of r.rows){const rel=x.missing_parts_pool_deliveries as unknown as {status:string;processed_at:string|null};all.push({...x.cells,"WMS Durum":labels[rel.status]??rel.status,"WMS İşlem zamanı":rel.processed_at??"","WMS Kaynak profiller":x.sources.join(" | ")});after=Number(x.id);}
     setProgress(all.length+" satır hazırlanıyor");}
    if(!all.length)throw new Error("Dışa aktarılacak kayıt yok.");
-   // Explicit export allowlist: no address, contact or SD order identifiers, including unknown source columns.
-   const headers=["Delivery number","Shipment number","Customer name","Customer material","Material","Text","Quantity","UoM","Export price","Export price currency","Country of origin","Commodity Code from Plant","Net Weight(gm)","Invoice","WMS Durum","WMS İşlem zamanı","WMS Kaynak profiller"];
+   // Order-level report: one row per SD Document; retain every linked delivery and its status.
+   const headers=["SD Document","Delivery number","Shipment number","Customer name","Invoice","WMS Durum","WMS İşlem zamanı","WMS Kaynak profiller","WMS Teslimat durumları"];
+   const groups=new Map<string,Map<string,Set<string>>>();
+   for(const row of all){
+    const sd=(row["SD Document"]??"").trim();
+    const dn=(row["Delivery number"]??"").trim();
+    const key=sd?"sd:"+sd.toUpperCase():"delivery:"+dn;
+    let group=groups.get(key);
+    if(!group){group=new Map(headers.map(h=>[h,new Set<string>()]));groups.set(key,group);}
+    for(const h of headers){
+     const raw=h==="WMS Teslimat durumları"?(dn?dn+" — "+(row["WMS Durum"]??""):""):h==="SD Document"?sd:h==="Invoice"?(row.Invoice||row.Invoices||""):(row[h]??"");
+     const values=h==="WMS Kaynak profiller"?raw.split(" | "):[raw];
+     for(const value of values){const v=value.trim();if(v)group.get(h)!.add(v);}
+    }
+   }
+   const orders=Array.from(groups.values(),group=>headers.map(h=>Array.from(group.get(h)??[]).join(" | ")));
    const wb=XLSX.utils.book_new();
-   for(let i=0;i<all.length;i+=1000000){const ws=XLSX.utils.aoa_to_sheet([headers,...all.slice(i,i+1000000).map(r=>headers.map(h=>r[h]??""))]);ws["!autofilter"]={ref:ws["!ref"]!};XLSX.utils.book_append_sheet(wb,ws,"Kayıtlar "+(i/1000000+1));}
-   XLSX.writeFile(wb,"eksik-parca-havuzu-"+filter+".xlsx");setProgress(all.length+" satır dışa aktarıldı.");
+   for(let i=0;i<orders.length;i+=1000000){const ws=XLSX.utils.aoa_to_sheet([headers,...orders.slice(i,i+1000000)]);ws["!autofilter"]={ref:ws["!ref"]!};ws["!cols"]=headers.map(h=>({wch:h==="WMS Kaynak profiller"||h==="WMS Teslimat durumları"?48:h==="Customer name"?30:22}));XLSX.utils.book_append_sheet(wb,ws,"Siparişler "+(i/1000000+1));}
+   XLSX.writeFile(wb,"eksik-parca-havuzu-"+filter+".xlsx");setProgress(orders.length+" benzersiz sipariş dışa aktarıldı.");
   }catch(e){setFailure(true);setMessage(String(e));}finally{stop();}
  }
  return <main className="space-y-4 text-slate-900">
