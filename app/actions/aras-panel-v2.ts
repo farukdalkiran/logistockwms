@@ -191,7 +191,7 @@ export async function saveCargoPanelRecord(
       const { data: existing, error: existingError } = await supabase
         .from("cargo_records")
         .select(
-          "id,sd_document,customer_name,mobile_number,delivery_number,aras_shipment_number,aras_tracking_number,missing_address,is_returned,note,item_count,file_name,email,street,street_2,city,region,postal_code,country",
+          "id,sd_document,customer_name,mobile_number,delivery_number,aras_shipment_number,aras_tracking_number,missing_address,is_returned,is_cancelled,note,item_count,file_name,email,street,street_2,city,region,postal_code,country",
         )
         .eq("delivery_number", deliveryNumber)
         .in("sd_document", sdDocuments)
@@ -226,6 +226,7 @@ export async function saveCargoPanelRecord(
       aras_tracking_number: status === "success" ? trackingNumber : null,
       missing_address: status === "missing",
       is_returned: status === "returned",
+      is_cancelled: false,
       note,
       item_count: shipments.length,
       file_name: fileData?.filename ?? null,

@@ -17,6 +17,7 @@ interface ShipmentRecord {
   aras_shipment_number: string;
   aras_tracking_number: string;
   is_returned: boolean;
+  is_cancelled?: boolean;
   item_count: number;
   created_at: string;
   missing_address: boolean;
@@ -34,7 +35,7 @@ interface ShipmentRecord {
 
 type SortKey = keyof ShipmentRecord;
 type SortDirection = "asc" | "desc";
-type FilterType = "ALL" | "RETURN" | "ERROR" | "NORMAL";
+type FilterType = "ALL" | "RETURN" | "CANCEL" | "ERROR" | "NORMAL";
 type FieldFilterType = "ALL" | "SD" | "DELIVERY" | "CUSTOMER" | "TRACKING";
 
 export default function TrackingTable() {
@@ -91,12 +92,14 @@ export default function TrackingTable() {
         }
       }
 
-      if (filterType === "RETURN") {
-        query = query.eq("is_returned", true);
+      if (filterType === "CANCEL") {
+        query = query.eq("is_cancelled", true);
+      } else if (filterType === "RETURN") {
+        query = query.eq("is_returned", true).eq("is_cancelled", false);
       } else if (filterType === "ERROR") {
-        query = query.eq("missing_address", true);
+        query = query.eq("missing_address", true).eq("is_cancelled", false);
       } else if (filterType === "NORMAL") {
-        query = query.eq("is_returned", false).or('missing_address.eq.false,missing_address.is.null');
+        query = query.eq("is_returned", false).eq("is_cancelled", false).or('missing_address.eq.false,missing_address.is.null');
       }
 
       if (startDate) query = query.gte("created_at", `${startDate}T00:00:00Z`);
@@ -274,7 +277,7 @@ export default function TrackingTable() {
       "Aras Shipment No": r.aras_shipment_number,
       "Takip No": r.aras_tracking_number,
       "Kalem": r.item_count || 1,
-      "Durum": r.is_returned ? "İADE" : (r.missing_address ? "EKSİK/HATALI ADRES" : "NORMAL"),
+      "Durum": r.is_cancelled ? "İPTAL" : r.is_returned ? "İADE" : (r.missing_address ? "EKSİK/HATALI ADRES" : "NORMAL"),
       "Ek Notlar": r.note || "-"
     }));
 
@@ -285,7 +288,7 @@ export default function TrackingTable() {
   };
 
   const openOnePostaDraft = async (record: ShipmentRecord) => {
-    if (!record.missing_address || record.is_returned || openingOnePostaId === record.id) return;
+    if (!record.missing_address || record.is_returned || record.is_cancelled || openingOnePostaId === record.id) return;
     if (!hasValidRecipientEmail(record.email)) {
       toast.error("Bu kaydın geçerli bir alıcı e-posta adresi yok.");
       return;
@@ -437,6 +440,7 @@ export default function TrackingTable() {
               <option value="ALL">KARIŞIK (TÜMÜ)</option>
               <option value="NORMAL">NORMAL (TESLİMAT)</option>
               <option value="RETURN">SADECE İADELER</option>
+              <option value="CANCEL">SADECE İPTALLER</option>
               <option value="ERROR">EKSİK / HATALI ADRES</option>
             </select>
           </div>
@@ -606,7 +610,9 @@ export default function TrackingTable() {
                     </td>
 
                     <td className="min-w-0 px-2 py-3">
-                      {rec.is_returned ? (
+                      {rec.is_cancelled ? (
+                        <span className="inline-flex rounded border border-slate-300 bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-700">İptal</span>
+                      ) : rec.is_returned ? (
                         <span className="inline-flex rounded border border-red-200 bg-red-50 px-2 py-1 text-[10px] font-bold text-red-700">İade</span>
                       ) : addressErr ? (
                         <div className="min-w-0">
@@ -645,6 +651,7 @@ export default function TrackingTable() {
                           </button>
                         )}
                         <button 
+                          disabled={rec.is_cancelled}
                           onClick={() => triggerReturnToggle(rec.id, rec.is_returned)}
                           className={`inline-flex items-center gap-1 rounded border px-2 py-1.5 text-[10px] font-bold transition-colors ${
                             rec.is_returned 

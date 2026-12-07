@@ -24,7 +24,7 @@ export type CargoAnalyticsResponse = CargoAnalytics | { success: false; error: s
 
 type Row = {
   id: string; created_at: string; delivery_number: string; sd_document: string;
-  missing_address: boolean | null; is_returned: boolean | null;
+  missing_address: boolean | null; is_returned: boolean | null; is_cancelled: boolean | null;
   aras_tracking_number: string | null; note: string | null;
 };
 
@@ -43,7 +43,7 @@ function timeTR(d: Date): string {
 function hourTR(d: Date): number { return Number(timeTR(d).split(":")[0]) % 24; }
 function status(r: Row): CargoStatus {
   // In case of conflicting legacy flags, show returned before missing.
-  if (r.is_returned === true) return "returned";
+  if (r.is_returned === true || r.is_cancelled === true) return "returned";
   if (r.missing_address === true) return "missing";
   return "success";
 }
@@ -92,7 +92,7 @@ async function fetchAll(admin: Awaited<ReturnType<typeof getAuthorizedAdmin>>, s
   const chunk = 1000;
   for (let offset = 0; ; offset += chunk) {
     let q = admin.from("cargo_records")
-      .select("id,created_at,delivery_number,sd_document,missing_address,is_returned,aras_tracking_number,note")
+      .select("id,created_at,delivery_number,sd_document,missing_address,is_returned,is_cancelled,aras_tracking_number,note")
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })
       .range(offset, offset + chunk - 1);
