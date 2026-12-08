@@ -170,6 +170,7 @@ export type CatalogProduct = {
   name: string | null;
   alt_barcodes: string[] | null;
   is_active: boolean | null;
+  image_url?: string | null;
 };
 export type CatalogBox = { product_id: string; quantity: number };
 

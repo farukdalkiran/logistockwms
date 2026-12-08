@@ -35,7 +35,7 @@ export async function readHamurlabsCartonCatalog(): Promise<{
   let offset = 0;
   for (;;) {
     const { data, error } = await admin.from("products")
-      .select("id,barcode,sku,name,alt_barcodes,is_active")
+      .select("id,barcode,sku,name,alt_barcodes,is_active,image_url")
       .order("id", { ascending: true })
       .range(offset, offset + PAGE_SIZE - 1);
     if (error) throw new Error("Ürün kartları yüklenemedi.");

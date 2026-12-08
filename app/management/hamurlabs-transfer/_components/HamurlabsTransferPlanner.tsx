@@ -5,7 +5,7 @@ import styles from "./HamurlabsPlanner.module.css";
 import {
   AlertCircle, ArrowRight, CheckCircle2, ChevronLeft, ChevronRight,
   ClipboardCheck, Download, FileSearch, FileSpreadsheet, Filter,
-  Layers, Loader2, PackageCheck, RotateCcw, Search, ShieldCheck,
+  ImageOff, Layers, Loader2, PackageCheck, RotateCcw, Search, ShieldCheck,
   SlidersHorizontal, Sparkles, Trash2, UploadCloud, X,
 } from "lucide-react";
 import { readHamurlabsCartonCatalog } from "@/app/actions/hamurlabs-transfer";
@@ -35,6 +35,7 @@ type StockView = {
   pack: number | null;
   ambiguous: boolean;
   knownProduct: boolean;
+  imageUrl: string | null;
   suggested: number;
   quantity: number;
   valid: boolean;
@@ -64,6 +65,19 @@ function NumberField({ label, value, onChange, hint }: {
         className="h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-base font-bold text-slate-900 outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100" />
       {hint && <span className="mt-1 block text-[10px] text-slate-500">{hint}</span>}
     </label>
+  );
+}
+
+function ProductThumbnail({ src }: { src: string | null }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <span className={styles.productThumbnail}>
+      {src && !failed ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt="" width={56} height={56} loading="lazy" decoding="async"
+          onError={() => setFailed(true)} />
+      ) : <span title="Ürün görseli yok" role="img" aria-label="Ürün görseli yok"><ImageOff size={19} /></span>}
+    </span>
   );
 }
 
@@ -115,6 +129,9 @@ export default function HamurlabsTransferPlanner() {
   const items = useMemo(() => buildStockIndex(rawRows), [rawRows]);
   const packLookup = useMemo(() =>
     catalog ? buildPackLookup(catalog.products, catalog.boxes) : null, [catalog]);
+  const imagesByProductId = useMemo(() => new Map(
+    (catalog?.products || []).map(product => [product.id, product.image_url?.trim() || null] as const)
+  ), [catalog]);
   const specialCodes = useMemo(() => new Set([
     ...specialUploaded,
     ...specialInput.split(/[\s,;]+/).map(normalizedCode).filter(Boolean),
@@ -135,8 +152,9 @@ export default function HamurlabsTransferPlanner() {
     else if (!isValidTransferQuantity(item, quantity, pack, settings.reserve, settings.perProductCap, s.allowSingles)) {
       reason = "Miktar, koli katı, stok rezervi veya ürün üst limitini kontrol edin.";
     }
-    return { item, selection: s, pack, ambiguous, knownProduct: Boolean(match?.productId), suggested, quantity, valid: !reason, reason };
-  }), [items, selection, packLookup, settings]);
+    const imageUrl = match?.productId ? imagesByProductId.get(match.productId) || null : null;
+    return { item, selection: s, pack, ambiguous, knownProduct: Boolean(match?.productId), imageUrl, suggested, quantity, valid: !reason, reason };
+  }), [items, selection, packLookup, settings, imagesByProductId]);
 
   const stats = useMemo(() => ({
     missing: views.filter(v => v.item.active && eligibilityOf(v.item) === "missing").length,
@@ -356,7 +374,7 @@ export default function HamurlabsTransferPlanner() {
         </div>
       </header>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className={styles.metricsGrid}>
         {[
           { label: "Toplam stok çeşidi", value: items.length, subtitle: "Excel'den okundu", icon: Layers },
           { label: "Online depoda bulunmayan", value: stats.missing, subtitle: "Merkezde stok var", icon: FileSearch },
@@ -378,7 +396,7 @@ export default function HamurlabsTransferPlanner() {
         <h2 className={styles.sectionTitle}>01 / Dosyaları yükle</h2>
         <p className={styles.sectionDescription}>Önce depoların stok raporunu, istersen ayrıca kampanya ürün listesini seç. Listeleri karşılaştırmadan transfer oluşturulmaz.</p>
       </div>
-      <section className="grid gap-4 lg:grid-cols-2">
+      <section className={styles.uploadGrid}>
         <label className={styles.uploadCard}>
           <input type="file" accept=".xlsx,.xls" multiple className="sr-only"
             onChange={event => void onStockUpload(event)} disabled={stockLoading} />
@@ -393,7 +411,7 @@ export default function HamurlabsTransferPlanner() {
             {stockLoading ? "Rapor okunuyor..." : stockFiles.length ? stockFiles.join(", ") : "Excel dosyası seç · XLSX / XLS"}
           </div>
         </label>
-        <label className="flex min-h-40 cursor-pointer flex-col justify-between rounded-[6px] border-2 border-dashed border-slate-300 bg-white p-5 shadow-sm transition hover:border-red-400 hover:bg-red-50/30">
+        <label className={styles.uploadCard}>
           <input type="file" accept=".xlsx,.xls" className="sr-only" onChange={event => void onSpecialUpload(event)} />
           <div className="flex items-center gap-3">
             <span className="rounded bg-slate-100 p-3 text-slate-700"><FileSearch size={23} /></span>
@@ -561,7 +579,7 @@ export default function HamurlabsTransferPlanner() {
           <button type="button" title="Miktar ayarlarını sıfırla" onClick={() => { setSettings(DEFAULT_SETTINGS); setTotalCap(0); }}
             className="rounded border border-slate-200 p-2 text-slate-500 hover:text-red-600"><RotateCcw size={17} /></button>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className={styles.fieldsGrid}>
           <label className="block">
             <span className="mb-2 block text-sm font-semibold text-slate-700">Miktar hesaplama</span>
             <select value={settings.mode} onChange={e => setSettings(s => ({ ...s, mode: e.target.value as Mode }))}
@@ -610,7 +628,7 @@ export default function HamurlabsTransferPlanner() {
               </button>
             </div>
           </div>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <div className={`${styles.fieldsGrid} mt-4`}>
             <label className="block">
               <span className="mb-2 block text-sm font-semibold text-slate-700">Stok koşulu</span>
               <select value={eligibilityFilter} onChange={e => setEligibilityFilter(e.target.value as EligibilityFilter)}
@@ -639,14 +657,14 @@ export default function HamurlabsTransferPlanner() {
             <NumberField label="Minimum merkez stoku" value={minimumCenter} onChange={setMinimumCenter} />
             <NumberField label="Minimum stok farkı" value={minimumGap} onChange={setMinimumGap} />
           </div>
-          <div className="mt-4 flex flex-wrap items-center gap-5 rounded-md border border-slate-200 bg-white p-3 text-sm font-semibold text-slate-700">
+          <div className={styles.filterOptions}>
             <label className="flex items-center gap-2"><input type="checkbox" checked={onlyWithPack}
               onChange={e => setOnlyWithPack(e.target.checked)} className="accent-red-600" /> Koli bilgisi olanlar</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={specialOnly}
               onChange={e => setSpecialOnly(e.target.checked)} className="accent-red-600" /> Sadece özel listemdeki ürünler</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={onlySelected}
               onChange={e => setOnlySelected(e.target.checked)} className="accent-red-600" /> Seçilmiş ürünler</label>
-            <label className="ml-auto flex items-center gap-2">Sırala:
+            <label className={styles.sortControl}>Sırala:
               <select value={sort} onChange={e => setSort(e.target.value)}
                 className="rounded border border-slate-300 bg-white px-2 py-1">
                 <option value="gap">En büyük stok farkı</option>
@@ -672,8 +690,19 @@ export default function HamurlabsTransferPlanner() {
             </button>
           </div>
         </div>
-        <div className={styles.tableWrapper}>
+        <div className={styles.tableWrapper} role="region" aria-label="Transfer ürünleri tablosu" tabIndex={0}>
           <table className={styles.productTable}>
+            <colgroup>
+              <col style={{ width: "5%" }} />
+              <col style={{ width: "31%" }} />
+              <col style={{ width: "7%" }} />
+              <col style={{ width: "7%" }} />
+              <col style={{ width: "7%" }} />
+              <col style={{ width: "9%" }} />
+              <col style={{ width: "11%" }} />
+              <col style={{ width: "14%" }} />
+              <col style={{ width: "9%" }} />
+            </colgroup>
             <thead>
               <tr>
                 <th className="px-3 py-3 text-center">Seç</th>
@@ -700,7 +729,10 @@ export default function HamurlabsTransferPlanner() {
                         aria-label={i.name + " transfere seç"}
                         className="mt-2 h-5 w-5 accent-[#dc3545]" />
                     </td>
-                    <td className="min-w-[290px] max-w-[430px] px-4 py-4 align-top">
+                    <td className={styles.productCell}>
+                      <div className={styles.productIdentity}>
+                        <ProductThumbnail key={row.imageUrl || "no-image"} src={row.imageUrl} />
+                        <div className={styles.productDetails}>
                       <p className={styles.productName}>{i.name || "İsimsiz ürün"}</p>
                       <p className={styles.productCodes}>Barkod: {i.barcode || "Yok"} · SKU: {i.sku || "Yok"}</p>
                       <div className="mt-1 flex flex-wrap gap-1">
@@ -711,6 +743,8 @@ export default function HamurlabsTransferPlanner() {
                         {!row.knownProduct && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700">Katalogda yok</span>}
                       </div>
                       {row.selection.checked && !row.valid && <p className="mt-2 text-xs font-bold text-red-700">{row.reason}</p>}
+                        </div>
+                      </div>
                     </td>
                     <td className="px-3 py-4 text-center align-top font-bold tabular-nums"><span className={styles.stockNumber}>{formatCount(i.center)}</span></td>
                     <td className="px-3 py-4 text-center align-top font-bold tabular-nums"><span className={[styles.stockNumber, styles.onlineNumber].join(" ")}>{formatCount(i.online)}</span></td>
@@ -733,7 +767,7 @@ export default function HamurlabsTransferPlanner() {
                           className="mt-1 block w-full text-xs text-slate-600 underline">Otomatik ({row.suggested})</button>}
                     </td>
                     <td className="px-2 py-3 text-center align-top">
-                      <p className="mt-2 whitespace-nowrap text-sm font-bold text-slate-800">{pieces.boxes} koli + {pieces.singles} tekil</p>
+                      <p className={styles.pieceCount}>{pieces.boxes} koli + {pieces.singles} tekil</p>
                       {row.pack && row.pack > 1 && (
                         <label className="mt-2 flex cursor-pointer items-center justify-center gap-1 text-xs text-slate-700">
                           <input type="checkbox" checked={row.selection.allowSingles}
@@ -781,7 +815,7 @@ export default function HamurlabsTransferPlanner() {
           {exceededCap && <p className="text-[11px] font-bold text-red-300">Toplam transfer üst limiti aşıldı ({formatCount(totalCap)} adet).</p>}
           {selectedInvalid.length > 0 && <p className="text-[11px] font-bold text-red-300">{selectedInvalid.length} ürünün miktarı/koli bilgisi düzeltilmeli.</p>}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className={styles.actionButtons}>
           <button type="button" onClick={clearPlan} disabled={!selectedViews.length}
             className="flex items-center gap-2 rounded-[4px] border border-slate-600 px-3 py-2.5 text-xs font-bold hover:bg-slate-800 disabled:opacity-40">
             <Trash2 size={15} /> Listeyi temizle
@@ -799,13 +833,13 @@ export default function HamurlabsTransferPlanner() {
 
       {reviewOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/70 p-4" role="dialog" aria-modal="true" aria-label="Transfer onayı">
-          <div className="w-full max-w-xl rounded-[7px] border border-slate-300 bg-white p-5 shadow-2xl">
+          <div className="max-h-[calc(100dvh-2rem)] w-full min-w-0 max-w-xl overflow-y-auto rounded-lg border border-slate-300 bg-white p-5 shadow-2xl">
             <div className="flex items-start justify-between gap-4">
               <div><h2 className="text-lg font-black">Transfer dosyasını onayla</h2>
                 <p className="mt-1 text-xs text-slate-500">Yalnızca tek tek veya toplu olarak seçtiğin ürünler dışa aktarılır.</p></div>
               <button type="button" onClick={() => setReviewOpen(false)} aria-label="Kapat" className="rounded p-1 hover:bg-slate-100"><X size={19} /></button>
             </div>
-            <div className="my-4 grid grid-cols-3 gap-2">
+            <div className="my-4 grid grid-cols-1 gap-2 min-[420px]:grid-cols-3">
               {[
                 ["Ürün çeşidi", selectedViews.length],
                 ["Transfer adedi", selectedQty],

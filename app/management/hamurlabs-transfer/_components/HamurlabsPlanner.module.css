@@ -1,7 +1,7 @@
 .workspace {
-  --hl-red: #c91836;
-  --hl-red-deep: #a8102c;
-  --hl-ink: #172339;
+  --hl-red: #dc3545;
+  --hl-red-deep: #b42332;
+  --hl-ink: #0b1120;
   --hl-muted: #526179;
   --hl-border: #dbe1eb;
   display: flex;
@@ -469,4 +469,104 @@
   .tab { flex: 1 1 100%; }
   .actionBar { padding: 15px; bottom: 6px; }
   .actionCount { font-size: 20px; }
+}
+
+/* Planner-only layout: keep the document within the management shell. */
+.workspace {
+  width: 100%;
+  min-width: 0;
+  max-width: 1400px;
+  gap: 16px;
+  padding-bottom: 24px;
+  font-size: 14px;
+}
+.workspace > * { min-width: 0; max-width: 100%; }
+.workspace :is(h1, h2, h3, p, label) { overflow-wrap: anywhere; }
+.workspace :is(input, select, textarea, button) { min-width: 0; max-width: 100%; }
+.workspace :is(input, select, textarea, button):focus-visible,
+.tableWrapper:focus-visible { outline: 2px solid var(--hl-red); outline-offset: 2px; }
+.workspace button { white-space: normal; }
+.workspace svg { flex-shrink: 0; }
+.hero { padding: 18px 22px; border-left-width: 4px; border-radius: 8px; background: #fff; box-shadow: 0 3px 14px rgba(15,23,42,.06); }
+.heroTop { flex-wrap: wrap; gap: 16px; }
+.brand { flex: 1 1 350px; gap: 12px; }
+.brand > div:last-child, .partner > div { min-width: 0; }
+.brandLogo { width: 54px; height: 54px; border-radius: 8px; }
+.eyebrow { font-size: 10px; letter-spacing: .08em; }
+.heroTitle { font-size: clamp(21px, 2.3vw, 28px); }
+.heroDescription { font-size: 13px; }
+.partner { flex-shrink: 1; max-width: 100%; padding: 8px 12px; border-color: var(--hl-border); border-radius: 7px; }
+.stepRail { margin-top: 14px; padding-top: 12px; gap: 6px; }
+.step { padding: 5px 9px; font-size: 12px; border-radius: 6px; }
+.stepNumber { width: 21px; height: 21px; flex: 0 0 21px; }
+.metricsGrid, .uploadGrid, .fieldsGrid { display: grid; gap: 12px; min-width: 0; }
+.metricsGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.uploadGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fieldsGrid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); align-items: start; }
+.fieldsGrid > *, .uploadGrid > *, .metricsGrid > * { min-width: 0; }
+.metric { min-height: 100px; padding: 13px 16px; border-radius: 8px; border-top-width: 3px; box-shadow: 0 2px 9px rgba(15,23,42,.05); }
+.metricLabel { font-size: 11px; text-transform: none; letter-spacing: 0; line-height: 1.35; }
+.metricValue { font-size: 27px; margin-top: 5px; overflow-wrap: anywhere; }
+.metricCaption { font-size: 12px; margin-top: 2px; }
+.sectionTitle { font-size: 18px; }
+.sectionDescription { font-size: 13px; }
+.uploadCard { min-height: 126px; padding: 15px 16px; border-radius: 8px; gap: 8px; }
+.uploadCard > div > div { min-width: 0; }
+.uploadHeading { font-size: 15px; }
+.uploadDescription, .uploadFooter { font-size: 12px; }
+.uploadFooter { min-width: 0; overflow-wrap: anywhere; }
+.tabs { padding: 5px; gap: 5px; background: #fff; border-radius: 8px; }
+.tab { flex: 1 1 180px; min-height: 40px; padding: 8px 12px; font-size: 13px; border-radius: 5px; }
+.tabActive, .tabActive:hover { background: var(--hl-ink); }
+.card { border-radius: 8px; min-width: 0; box-shadow: 0 2px 10px rgba(15,23,42,.05); }
+.cardBody, .cardTitleBar { padding: 16px 18px; }
+.cardTitleBar { background: #f8fafc; }
+.cardHint { padding: 9px 12px; margin-top: 12px; font-size: 12px; }
+.filterOptions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; border: 1px solid var(--hl-border); border-radius: 6px; background: #fff; padding: 10px 12px; margin-top: 12px; color: #334155; font-weight: 600; font-size: 12px; }
+.filterOptions label { min-width: 0; max-width: 100%; }
+.sortControl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+.tableWrapper { min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+.productTable { min-width: 960px; table-layout: fixed; font-size: 13px; }
+.productTable thead { position: static; }
+.productTable th { padding: 11px 6px; font-size: 11px; background: #f1f5f9; letter-spacing: 0; white-space: normal; border-bottom: 1px solid #cbd5e1; }
+.productTable td { padding: 10px 6px; vertical-align: middle; overflow-wrap: anywhere; }
+.productTable td.productCell { padding: 10px 8px; text-align: left; }
+.productIdentity { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.productDetails { flex: 1; min-width: 0; }
+.productThumbnail { display: grid; place-items: center; width: 56px; height: 56px; flex: 0 0 56px; overflow: hidden; border: 1px solid #e2e8f0; border-radius: 7px; background: #fff; color: #94a3b8; }
+.productThumbnail img { width: 100%; height: 100%; object-fit: contain; padding: 3px; }
+.productThumbnail > span { display: grid; place-items: center; width: 100%; height: 100%; background: #f8fafc; }
+.productName { font-size: 13px; line-height: 1.35; font-weight: 700; }
+.productCodes { font-size: 10px; line-height: 1.5; margin-top: 4px; }
+.productRow:hover { background: #f1f5f9; }
+.productRowSelected, .productRowSelected:nth-child(even), .productRowSelected:hover { background: #fff1f2; }
+.stockNumber { min-width: 0; font-size: 14px; }
+.diffNumber { font-size: 13px; }
+.quantityInput, .packInput { width: 100%; max-width: 76px; min-height: 36px; padding: 5px 3px; border-color: #cbd5e1; font-size: 14px; border-radius: 5px; }
+.quantityError { border-color: var(--hl-red); }
+.pieceCount { font-size: 12px; font-weight: 700; color: #334155; line-height: 1.35; }
+.actionBar { padding: 12px 16px; gap: 12px; border-radius: 8px; background: var(--hl-ink); box-shadow: 0 6px 18px rgba(15,23,42,.18); }
+.actionCount { font-size: 20px; }
+.actionLabel { font-size: 10px; }
+.actionPrimary { min-height: 40px; padding: 8px 12px; font-size: 13px; }
+.actionButtons { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
+@media (max-width: 1024px) {
+  .heroTop { flex-direction: row; align-items: center; }
+  .brand { flex-basis: 300px; }
+  .metricsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .workspace { gap: 12px; }
+  .hero, .cardBody, .cardTitleBar { padding: 13px; }
+  .heroTop { gap: 12px; }
+  .brand { flex-basis: 100%; }
+  .uploadGrid { grid-template-columns: minmax(0, 1fr); }
+  .metric { min-height: 92px; padding: 10px 12px; }
+  .metricValue { font-size: 23px; }
+  .tab { flex: 1 1 100%; justify-content: flex-start; }
+  .sortControl { margin-left: 0; }
+  .actionBar { position: static; padding: 12px; }
+  .actionButtons { width: 100%; }
+  .actionButtons > button { flex: 1 1 auto; justify-content: center; }
+  .actionButtons > .actionPrimary { flex-basis: 100%; }
 }
