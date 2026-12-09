@@ -9,7 +9,6 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { getDashboardDataServer } from "@/app/actions/dashboard";
 import {
   Building2,
-  BellRing,
   UserCheck,
   RefreshCw,
   Truck,
@@ -43,6 +42,8 @@ interface DashboardData {
     employees: number;
     stockVolume: number;
     pendingTotal: number;
+    pendingLeaveCount: number;
+    pendingAttendanceCount: number;
     boxesTotal: number;
     productsTotal: number;
   };
@@ -158,8 +159,8 @@ export default function ManagementDashboard() {
 
   const profileSafe = userProfile as Record<string, any> | null;
   const isGlobal = profileSafe?.isGlobalAdmin === true;
-  const pendingTotal = data?.kpis?.pendingTotal ?? 0;
-  const hasPending = pendingTotal > 0;
+  const pendingLeaveCount = data?.kpis?.pendingLeaveCount ?? 0;
+  const pendingAttendanceCount = data?.kpis?.pendingAttendanceCount ?? 0;
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 font-['Quicksand'] text-slate-800 selection:bg-[#dc3545] selection:text-white overflow-x-hidden">
@@ -242,26 +243,49 @@ export default function ManagementDashboard() {
           </div>
         )}
 
-        {/* Uyarı Paneli (Mobil uyumlu hale getirildi) */}
-        {hasPending && (
-          <div className="w-full bg-amber-50 border border-amber-200 border-l-[4px] border-l-amber-500 rounded-sm shadow-md p-4 sm:p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mt-1">
-            <div className="flex flex-col gap-1 w-full">
-              <div className="flex items-center gap-2 text-amber-800">
-                <BellRing className="w-5 h-5 animate-bounce" />
-                <h2 className="text-sm font-black uppercase tracking-widest">
-                  Yöneticinin Dikkatine
-                </h2>
+        {/* Onay Merkezi bildirimleri: yalnızca bekleyen talep türlerini göster. */}
+        {(pendingLeaveCount > 0 || pendingAttendanceCount > 0) && (
+          <div className={`grid gap-3 mt-1 ${pendingLeaveCount > 0 && pendingAttendanceCount > 0 ? "grid-cols-1 lg:grid-cols-2" : "grid-cols-1"}`}>
+            {pendingLeaveCount > 0 && (
+              <div className="min-w-0 bg-purple-50 border border-purple-200 border-l-[4px] border-l-purple-500 rounded-sm shadow-md p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div className="flex flex-col gap-1 min-w-0">
+                  <div className="flex items-center gap-2 text-purple-800">
+                    <CalendarDays className="w-5 h-5 shrink-0" />
+                    <h2 className="text-sm font-black uppercase tracking-wide">Bekleyen İzin Onayları</h2>
+                  </div>
+                  <p className="text-purple-700 font-semibold text-xs sm:text-sm mt-1">
+                    Onayınızı bekleyen <span className="inline-block bg-purple-200 px-2 py-0.5 rounded font-black border border-purple-300">{pendingLeaveCount}</span> adet izin talebi bulunmaktadır.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => router.push("/management/hr/approvals?tab=leaves")}
+                  className="bg-purple-700 hover:bg-purple-800 text-white font-black text-xs uppercase tracking-wide px-4 py-3 rounded-md transition-colors shadow-sm flex items-center justify-center gap-2 shrink-0 w-full sm:w-auto"
+                >
+                  <UserCheck size={16} /> İZİNLERİ İNCELE
+                </button>
               </div>
-              <p className="text-amber-700 font-semibold text-xs sm:text-sm mt-1">
-                Sistemde onayınızı bekleyen <span className="inline-block bg-amber-200 px-2 py-0.5 rounded font-black border border-amber-300">{pendingTotal}</span> adet <strong className="text-amber-900">İzin veya Mesai Düzeltme</strong> talebi bulunmaktadır.
-              </p>
-            </div>
-            <button
-              onClick={() => router.push("/management/hr/approvals")}
-              className="bg-amber-600 hover:bg-amber-700 text-white font-black text-xs uppercase tracking-widest px-5 py-3 rounded-md transition-colors shadow-sm flex items-center justify-center gap-2 shrink-0 w-full md:w-auto"
-            >
-              <UserCheck size={16} /> TALEPLERİ İNCELE
-            </button>
+            )}
+            {pendingAttendanceCount > 0 && (
+              <div className="min-w-0 bg-orange-50 border border-orange-200 border-l-[4px] border-l-orange-500 rounded-sm shadow-md p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div className="flex flex-col gap-1 min-w-0">
+                  <div className="flex items-center gap-2 text-orange-800">
+                    <Clock3 className="w-5 h-5 shrink-0" />
+                    <h2 className="text-sm font-black uppercase tracking-wide">Bekleyen Mesai Onayları</h2>
+                  </div>
+                  <p className="text-orange-700 font-semibold text-xs sm:text-sm mt-1">
+                    Onayınızı bekleyen <span className="inline-block bg-orange-200 px-2 py-0.5 rounded font-black border border-orange-300">{pendingAttendanceCount}</span> adet mesai düzeltme talebi bulunmaktadır.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => router.push("/management/hr/approvals?tab=attendance")}
+                  className="bg-orange-700 hover:bg-orange-800 text-white font-black text-xs uppercase tracking-wide px-4 py-3 rounded-md transition-colors shadow-sm flex items-center justify-center gap-2 shrink-0 w-full sm:w-auto"
+                >
+                  <UserCheck size={16} /> MESAİLERİ İNCELE
+                </button>
+              </div>
+            )}
           </div>
         )}
 

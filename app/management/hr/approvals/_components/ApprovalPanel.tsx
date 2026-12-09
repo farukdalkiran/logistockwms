@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 interface ApprovalPanelProps {
   managerBranchId: string;
   isGlobal: boolean;
+  initialTab?: "LEAVES" | "ATTENDANCE";
 }
 
 type ManagerData = { id: string; full_name: string; branch_id: string; position_title: string };
@@ -51,11 +52,11 @@ const parseDetailedLeaveDates = (
   }
 };
 
-export default function ApprovalPanel({ managerBranchId, isGlobal }: ApprovalPanelProps) {
+export default function ApprovalPanel({ managerBranchId, isGlobal, initialTab = "LEAVES" }: ApprovalPanelProps) {
   const router = useRouter();
 
   const [step, setStep] = useState<"LOGIN" | "DASHBOARD">("LOGIN");
-  const [activeTab, setActiveTab] = useState<"LEAVES" | "ATTENDANCE" | "HISTORY">("LEAVES");
+  const [activeTab, setActiveTab] = useState<"LEAVES" | "ATTENDANCE" | "HISTORY">(initialTab);
   
   const [terminalId, setTerminalId] = useState("");
   const [loading, setLoading] = useState(false);

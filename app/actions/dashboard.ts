@@ -81,18 +81,23 @@ async function fetchDashboardDataCore(userId: string) {
     .from("leave_requests")
     .select("id", { count: "exact", head: true })
     .eq("status", "PENDING");
+  let pendingAttendanceQuery = supabaseAdmin
+    .from("attendance_requests")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "PENDING");
+
+  // Match the approval center's request-level branch scope for both counts.
   if (targetBranchId) {
-    pendingLeaveQuery =
-      branchEmployeeIds.length > 0
-        ? pendingLeaveQuery.in("employee_id", branchEmployeeIds)
-        : pendingLeaveQuery.eq("employee_id", "00000");
+    pendingLeaveQuery = pendingLeaveQuery.eq("branch_id", targetBranchId);
+    pendingAttendanceQuery = pendingAttendanceQuery.eq("branch_id", targetBranchId);
   }
 
   const [
     { count: branchCount },
     { count: employeeCount },
     { data: stockData },
-    { count: pendingCount },
+    { count: pendingLeaveCount, error: pendingLeaveError },
+    { count: pendingAttendanceCount, error: pendingAttendanceError },
     { count: boxesCount },
     { count: productsCount },
   ] = await Promise.all([
@@ -100,9 +105,13 @@ async function fetchDashboardDataCore(userId: string) {
     empCountQuery,
     stockQuery,
     pendingLeaveQuery,
+    pendingAttendanceQuery,
     supabaseAdmin.from("boxes").select("box_barcode", { count: "exact", head: true }),
     supabaseAdmin.from("products").select("id", { count: "exact", head: true }),
   ]);
+
+  if (pendingLeaveError) throw pendingLeaveError;
+  if (pendingAttendanceError) throw pendingAttendanceError;
 
   const totalStock =
     stockData?.reduce((acc, curr) => acc + (curr.quantity || 0), 0) || 0;
@@ -310,7 +319,9 @@ async function fetchDashboardDataCore(userId: string) {
       branches: branchCount || 0,
       employees: employeeCount || 0,
       stockVolume: totalStock,
-      pendingTotal: pendingCount || 0,
+      pendingTotal: (pendingLeaveCount ?? 0) + (pendingAttendanceCount ?? 0),
+      pendingLeaveCount: pendingLeaveCount ?? 0,
+      pendingAttendanceCount: pendingAttendanceCount ?? 0,
       boxesTotal: boxesCount || 0,
       productsTotal: productsCount || 0,
     },
