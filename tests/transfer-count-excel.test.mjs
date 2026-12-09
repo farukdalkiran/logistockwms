@@ -37,3 +37,5 @@ test("valid XLSX, text codes, blank receipt cells and A4 print settings", () => 
   assert.equal(final.D7.v, 0);
   assert.equal(final.D8.v, 3);
 });
+
+import './transfer-control.test.mjs';
