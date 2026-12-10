@@ -459,7 +459,7 @@ export default function ExcelTransferCreatePage() {
       <div className="flex-1 p-4 lg:p-8 w-full max-w-[1440px] mx-auto flex flex-col gap-6">
         {/* Bilgi Kartları (Readouts) */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-white border-l-4 border-slate-800 p-4 rounded-sm shadow-sm flex items-start gap-4">
+          <div className="bg-white border border-slate-200 border-l-4 border-l-violet-500 p-4 rounded-xl shadow-sm flex items-start gap-4">
             <div className="bg-slate-100 p-2 rounded-sm text-slate-800 shrink-0">
               <Info size={24} />
             </div>
@@ -489,7 +489,7 @@ export default function ExcelTransferCreatePage() {
               </p>
             </div>
           </div>
-          <div className="bg-white border-l-4 border-[#dc3545] p-4 rounded-sm shadow-sm flex items-start gap-4">
+          <div className="bg-white border border-slate-200 border-l-4 border-l-[#dc3545] p-4 rounded-xl shadow-sm flex items-start gap-4">
             <div className="bg-red-50 p-2 rounded-sm text-[#dc3545] shrink-0">
               <Building2 size={24} />
             </div>
@@ -507,7 +507,7 @@ export default function ExcelTransferCreatePage() {
         <div className="flex flex-col lg:flex-row gap-6">
           {/* SOL KOLON: Şube Seçimi ve Dosya Yükleme */}
           <div className="flex-1 flex flex-col gap-5 min-w-0">
-            <div className="bg-white p-6 border border-slate-200 rounded-sm shadow-sm flex flex-col gap-6">
+            <div className="bg-white p-6 border border-slate-200 rounded-xl shadow-sm flex flex-col gap-6">
               <div className="flex items-center gap-3 border-b border-slate-100 pb-3">
                 <ArrowRightLeft className="text-[#dc3545]" size={20} />
                 <h3 className="text-[14px] font-black text-slate-800 uppercase tracking-widest">
@@ -558,7 +558,7 @@ export default function ExcelTransferCreatePage() {
 
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="w-full h-44 bg-slate-50 border-2 border-dashed border-slate-300 rounded-sm flex flex-col items-center justify-center gap-4 text-slate-500 hover:border-[#dc3545] hover:text-[#dc3545] hover:bg-red-50 transition-all active:scale-[0.98] shadow-sm group"
+              className="w-full h-44 bg-gradient-to-br from-white to-violet-50/60 border-2 border-dashed border-violet-200 rounded-xl flex flex-col items-center justify-center gap-4 text-slate-500 hover:border-[#dc3545] hover:text-[#dc3545] hover:bg-red-50 transition-all active:scale-[0.98] shadow-sm group"
             >
               <div className="p-4 rounded-full bg-white shadow-sm border border-slate-200 group-hover:border-red-200 group-hover:bg-red-100 transition-colors">
                 <FileSpreadsheet size={32} strokeWidth={2} />
@@ -596,7 +596,7 @@ export default function ExcelTransferCreatePage() {
 
           {/* SAĞ KOLON: Aksiyon ve Kurallar */}
           <div className="w-full lg:w-96 flex flex-col gap-5 justify-between shrink-0">
-            <div className="bg-white p-6 border border-slate-200 rounded-sm shadow-sm flex flex-col gap-5 flex-1">
+            <div className="bg-white p-6 border border-slate-200 rounded-xl shadow-sm flex flex-col gap-5 flex-1">
               <h3 className="text-[13px] font-black text-slate-800 uppercase tracking-widest border-b border-slate-100 pb-3">
                 Sistem İşleyiş Kuralları
               </h3>
@@ -697,7 +697,14 @@ export default function ExcelTransferCreatePage() {
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 lg:p-7 w-full max-w-[1440px] mx-auto flex flex-col gap-4">
-            <div className="bg-white border border-slate-200 rounded-sm p-4 shadow-sm flex flex-col md:flex-row gap-4 shrink-0 items-end">
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 shrink-0">
+              <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm"><div className="text-[10px] font-black uppercase tracking-wider text-slate-400">Excel toplamı</div><div className="mt-1 text-xl font-black tabular-nums text-slate-900">{excelReadTotal.toLocaleString("tr-TR")} <span className="text-xs text-slate-400">adet</span></div><div className="mt-1 text-[10px] font-semibold text-slate-500">{excelRowsRead} miktarlı satır okundu</div></div>
+              <div className="rounded-xl border border-violet-200 bg-violet-50/70 p-3.5 shadow-sm"><div className="text-[10px] font-black uppercase tracking-wider text-violet-600">Düzenlenen liste</div><div className="mt-1 text-xl font-black tabular-nums text-violet-900">{totalQuantity.toLocaleString("tr-TR")} <span className="text-xs text-violet-500">adet</span></div><div className="mt-1 text-[10px] font-semibold text-violet-700">Excel toplamıyla karşılaştırın</div></div>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5 shadow-sm"><div className="text-[10px] font-black uppercase tracking-wider text-emerald-700">Sisteme aktarılacak</div><div className="mt-1 text-xl font-black tabular-nums text-emerald-900">{validQuantity.toLocaleString("tr-TR")} <span className="text-xs text-emerald-600">adet</span></div><div className="mt-1 text-[10px] font-semibold text-emerald-700">{validSKUCount} eşleşen ürün çeşidi</div></div>
+              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 shadow-sm"><div className="text-[10px] font-black uppercase tracking-wider text-amber-700">Kontrol gereken</div><div className="mt-1 text-xl font-black tabular-nums text-amber-900">{rowsMissingBarcode + rowsInvalidQuantity + (extractedItems.length - validSKUCount)}</div><div className="mt-1 text-[10px] font-semibold text-amber-700">{rowsMissingBarcode} barkodsuz · {rowsInvalidQuantity} miktar hatalı satır</div></div>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col md:flex-row gap-4 shrink-0 items-end">
               <div className="flex-1 w-full flex flex-col gap-2">
                 <label className="text-[11px] font-black text-slate-500 uppercase tracking-widest">
                   Manuel Barkod Ekle
@@ -733,7 +740,7 @@ export default function ExcelTransferCreatePage() {
               </button>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-sm shadow-sm overflow-hidden flex-1 flex flex-col">
+            <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden flex-1 flex flex-col">
               <div className="overflow-x-auto flex-1">
                 <table className="w-full text-left border-collapse table-fixed min-w-[700px]">
                   <thead className="bg-[#0f172b] border-b border-slate-300 text-[11px] font-black text-white uppercase tracking-widest">
