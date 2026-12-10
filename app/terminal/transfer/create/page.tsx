@@ -56,6 +56,12 @@ export default function ExcelTransferCreatePage() {
   
   const [isProcessing, setIsProcessing] = useState(false);
   const [isReviewOpen, setIsReviewOpen] = useState(false);
+  const [isFinalConfirmOpen, setIsFinalConfirmOpen] = useState(false);
+  const [quantityChecked, setQuantityChecked] = useState(false);
+  const [excelReadTotal, setExcelReadTotal] = useState(0);
+  const [excelRowsRead, setExcelRowsRead] = useState(0);
+  const [rowsMissingBarcode, setRowsMissingBarcode] = useState(0);
+  const [rowsInvalidQuantity, setRowsInvalidQuantity] = useState(0);
   const [extractedItems, setExtractedItems] = useState<ExtractedItem[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [generatedCode, setGeneratedCode] = useState<string>("LGS-XXXX");
@@ -173,25 +179,37 @@ export default function ExcelTransferCreatePage() {
       }
 
       const aggregatedMap = new Map<string, number>();
+      let sourceTotal = 0;
+      let sourceRowsRead = 0;
+      let missingBarcodeRows = 0;
+      let invalidQuantityRows = 0;
 
       for (let i = startRow; i < rows.length; i++) {
         const row = rows[i];
         const rawBarcode = row[barcodeIdx];
         const rawQty = row[qtyIdx];
 
-        if (rawBarcode !== undefined && rawBarcode !== null && String(rawBarcode).trim() !== "") {
-          let barcode = String(rawBarcode).trim();
-          
-          if (barcode.includes('e+') || barcode.includes('E+')) {
-             barcode = Number(rawBarcode).toLocaleString('fullwide', {useGrouping: false});
-          }
+        let quantity = 0;
+        if (typeof rawQty === "number") {
+          quantity = rawQty;
+        } else if (typeof rawQty === "string") {
+          const parsed = parseInt(rawQty.replace(/[^0-9]/g, ""), 10);
+          if (!isNaN(parsed)) quantity = parsed;
+        }
 
-          let quantity = 0;
-          if (typeof rawQty === "number") {
-            quantity = rawQty;
-          } else if (typeof rawQty === "string") {
-            const parsed = parseInt(rawQty.replace(/[^0-9]/g, ""), 10);
-            if (!isNaN(parsed)) quantity = parsed;
+        const hasBarcode = rawBarcode !== undefined && rawBarcode !== null && String(rawBarcode).trim() !== "";
+        if (quantity > 0) {
+          sourceTotal += quantity;
+          sourceRowsRead += 1;
+        } else if (hasBarcode || rawQty !== "") {
+          invalidQuantityRows += 1;
+        }
+        if (quantity > 0 && !hasBarcode) missingBarcodeRows += 1;
+
+        if (hasBarcode) {
+          let barcode = String(rawBarcode).trim();
+          if (barcode.includes('e+') || barcode.includes('E+')) {
+            barcode = Number(rawBarcode).toLocaleString('fullwide', {useGrouping: false});
           }
 
           if (barcode && quantity > 0) {
@@ -243,6 +261,10 @@ export default function ExcelTransferCreatePage() {
       });
 
       setExtractedItems(validated);
+      setExcelReadTotal(sourceTotal);
+      setExcelRowsRead(sourceRowsRead);
+      setRowsMissingBarcode(missingBarcodeRows);
+      setRowsInvalidQuantity(invalidQuantityRows);
       setIsReviewOpen(true);
     } catch (error: any) {
       console.error(error);
@@ -297,8 +319,13 @@ export default function ExcelTransferCreatePage() {
     setCurrentPage(1); 
   };
 
+  const saveToDatabase = () => {
+    setQuantityChecked(false);
+    setIsFinalConfirmOpen(true);
+  };
+
   // --- NİHAİ KAYIT (LGS CODE & TRANSFER) ---
-  const saveToDatabase = async () => {
+  const confirmSaveToDatabase = async () => {
     const validItems = extractedItems.filter(
       (i) => i.isValid && i.quantity > 0 && i.productId,
     );
@@ -373,8 +400,11 @@ export default function ExcelTransferCreatePage() {
 
   const validSKUCount = extractedItems.filter((i) => i.isValid).length;
   const totalQuantity = extractedItems
-    .filter((i) => i.isValid)
     .reduce((acc, curr) => acc + (curr.quantity || 0), 0);
+  const validQuantity = extractedItems
+    .filter((i) => i.isValid && i.quantity > 0)
+    .reduce((acc, curr) => acc + curr.quantity, 0);
+  const quantityDifference = totalQuantity - excelReadTotal;
 
   const fromBranchObj = branches.find((b) => b.id === fromBranchId);
   const toBranchObj = branches.find((b) => b.id === toBranchId);
@@ -387,7 +417,7 @@ export default function ExcelTransferCreatePage() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 font-['Quicksand'] select-none flex flex-col">
+    <div className="min-h-screen bg-[#f5f6fb] font-['Quicksand'] select-none flex flex-col">
       <input
         type="file"
         accept=".xlsx, .xls"
@@ -397,7 +427,7 @@ export default function ExcelTransferCreatePage() {
       />
 
       {/* --- DARK HEADING KOKPİT --- */}
-      <div className="bg-[#0f172b] flex flex-col shrink-0 shadow-md border-b-4 border-[#dc3545]">
+      <div className="bg-gradient-to-r from-[#0b1120] via-[#151a35] to-[#291747] flex flex-col shrink-0 shadow-lg border-b border-violet-500/30">
         <div className="flex items-center justify-between p-4 border-b border-slate-800/50">
           <button
             onClick={() => router.back()}
@@ -426,7 +456,7 @@ export default function ExcelTransferCreatePage() {
       </div>
 
       {/* --- ANA YÜKLEME PANELİ (MASAÜSTÜ ODAKLI) --- */}
-      <div className="flex-1 p-4 lg:p-8 w-full max-w-7xl mx-auto flex flex-col gap-6">
+      <div className="flex-1 p-4 lg:p-8 w-full max-w-[1440px] mx-auto flex flex-col gap-6">
         {/* Bilgi Kartları (Readouts) */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="bg-white border-l-4 border-slate-800 p-4 rounded-sm shadow-sm flex items-start gap-4">
@@ -611,7 +641,7 @@ export default function ExcelTransferCreatePage() {
       {/* --- ONAY VE DÜZENLEME EKRANI (FULL SCREEN MODAL) --- */}
       {isReviewOpen && (
         <div className="fixed inset-0 z-50 bg-slate-50 flex flex-col font-['Quicksand'] animate-in fade-in duration-200">
-          <div className="bg-[#0f172b] p-4 flex items-center justify-between border-b-4 border-[#dc3545] shadow-md shrink-0">
+          <div className="bg-gradient-to-r from-[#0b1120] via-[#171b39] to-[#2a1748] p-4 flex items-center justify-between border-b border-violet-500/30 shadow-lg shrink-0">
             <button
               onClick={() => setIsReviewOpen(false)}
               className="text-slate-400 hover:text-white p-2 transition-colors bg-slate-800 rounded-sm min-h-[44px] min-w-[44px] flex items-center justify-center"
@@ -661,12 +691,12 @@ export default function ExcelTransferCreatePage() {
                 <Layers size={14} className="shrink-0" /> Toplam Adet
               </span>
               <span className="text-[16px] sm:text-[18px] font-black text-slate-800 truncate">
-                {totalQuantity} <span className="text-[12px] text-slate-400">ADET</span>
+                {totalQuantity.toLocaleString("tr-TR")} <span className="text-[12px] text-slate-400">ADET</span>
               </span>
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4 lg:p-8 w-full max-w-7xl mx-auto flex flex-col gap-5">
+          <div className="flex-1 overflow-y-auto p-4 lg:p-7 w-full max-w-[1440px] mx-auto flex flex-col gap-4">
             <div className="bg-white border border-slate-200 rounded-sm p-4 shadow-sm flex flex-col md:flex-row gap-4 shrink-0 items-end">
               <div className="flex-1 w-full flex flex-col gap-2">
                 <label className="text-[11px] font-black text-slate-500 uppercase tracking-widest">
@@ -813,6 +843,28 @@ export default function ExcelTransferCreatePage() {
                   </>
                 )}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isFinalConfirmOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#080d1c]/75 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="transfer-final-confirm-title">
+          <div className="w-full max-w-xl overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
+            <div className="bg-gradient-to-r from-[#0b1120] via-[#191b3c] to-[#32194f] px-5 py-5 text-white">
+              <div className="flex items-center gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-lg bg-amber-400/15 text-amber-300"><AlertTriangle size={23}/></div><div><div className="text-[10px] font-black uppercase tracking-[.2em] text-violet-200">Son kontrol · {generatedCode}</div><h3 id="transfer-final-confirm-title" className="mt-1 text-lg font-black">Transferi oluşturmadan önce</h3></div></div>
+            </div>
+            <div className="space-y-4 p-5">
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-sm leading-relaxed text-amber-950"><strong>Önemli:</strong> Excel dosyası kontrol edilmeden yüklendiğinde bazı ürün adetleri eksik aktarılabilir. Kaydı tamamlamadan önce Excel'deki toplam adet ile aşağıdaki listeyi karşılaştırın.</div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-lg bg-slate-50 p-3"><div className="text-[9px] font-black uppercase tracking-wide text-slate-500">Excel okunan</div><div className="mt-1 text-lg font-black tabular-nums text-slate-900">{excelReadTotal.toLocaleString("tr-TR")}</div><div className="text-[10px] text-slate-500">adet · {excelRowsRead} satır</div></div>
+                <div className="rounded-lg bg-violet-50 p-3"><div className="text-[9px] font-black uppercase tracking-wide text-violet-600">Listedeki</div><div className="mt-1 text-lg font-black tabular-nums text-violet-900">{totalQuantity.toLocaleString("tr-TR")}</div><div className="text-[10px] text-violet-600">adet</div></div>
+                <div className="rounded-lg bg-emerald-50 p-3"><div className="text-[9px] font-black uppercase tracking-wide text-emerald-700">Kaydedilecek</div><div className="mt-1 text-lg font-black tabular-nums text-emerald-900">{validQuantity.toLocaleString("tr-TR")}</div><div className="text-[10px] text-emerald-700">adet</div></div>
+              </div>
+              {quantityDifference !== 0 && <div className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs font-bold text-rose-800"><strong>Adet farkı tespit edildi:</strong> Düzenlenen liste ile Excel toplamı arasında {Math.abs(quantityDifference).toLocaleString("tr-TR")} adet fark var. Bilerek değişiklik yapmadıysanız kayda devam etmeyin.</div>}
+              {(rowsMissingBarcode > 0 || rowsInvalidQuantity > 0 || extractedItems.length > validSKUCount) && <div className="rounded-lg border border-orange-200 bg-orange-50 px-3.5 py-3 text-xs leading-relaxed text-orange-900">Kontrol: {rowsMissingBarcode} barkodsuz satır, {rowsInvalidQuantity} okunamayan miktar satırı ve sistemde eşleşmeyen {extractedItems.length - validSKUCount} ürün çeşidi var. Eşleşmeyen ürünler transfer kaydına dahil edilmeyecek.</div>}
+              <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3.5 hover:border-violet-300 hover:bg-violet-50/40"><input type="checkbox" checked={quantityChecked} onChange={(e) => setQuantityChecked(e.target.checked)} className="mt-0.5 h-4 w-4 accent-violet-600"/><span className="text-sm font-bold leading-relaxed text-slate-700">Excel'deki toplam adet ile yukarıdaki listeyi karşılaştırdım. Eksik veya fazla miktar olmadığını kontrol ettim ve transferi oluşturmayı onaylıyorum.</span></label>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button onClick={() => setIsFinalConfirmOpen(false)} className="rounded-lg border border-slate-300 px-5 py-3 text-sm font-bold text-slate-600 hover:bg-slate-50">Listeye dön</button><button onClick={confirmSaveToDatabase} disabled={!quantityChecked || isSaving} className="flex items-center justify-center gap-2 rounded-lg bg-[#dc3545] px-5 py-3 text-sm font-black text-white shadow-md transition hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-slate-300">{isSaving ? "KAYDEDİLİYOR..." : <><CheckCircle size={17}/> ONAYLA VE TRANSFERİ OLUŞTUR</>}</button></div>
             </div>
           </div>
         </div>
