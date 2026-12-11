@@ -10,6 +10,7 @@ import {
   List,
   ArrowDownToLine,
   FileSpreadsheet,
+  Files,
   ArrowUpFromLine,
   ArchiveRestore,
   LogOut,
@@ -107,6 +108,13 @@ export default function TerminalMenuPage() {
           link: "/terminal/transfer/create",
           badge: "EXCEL",
           badgeBg: "bg-[#dc3545]",
+        },
+        {
+          label: "Çoklu Transfer Birleştir",
+          icon: Files,
+          link: "/terminal/transfer/merge",
+          badge: "ÇOKLU",
+          badgeBg: "bg-violet-600",
         },
                 {
           label: "Sayım Listesi",
