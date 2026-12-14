@@ -55,6 +55,10 @@ interface AttendanceRecord {
   check_out_time: string | null;
   check_in_device_code?: string | null;
   check_out_device_code?: string | null;
+  check_in_scan_branch_id?: string | null;
+  check_out_scan_branch_id?: string | null;
+  check_in_scan_branch?: { name: string } | { name: string }[] | null;
+  check_out_scan_branch?: { name: string } | { name: string }[] | null;
   break_hours: number | string | null;
   working_hours: number | string | null;
   status: string | null;
@@ -76,35 +80,31 @@ function workstationName(code?: string | null) {
   return `PC ${code}`;
 }
 
-function AttendanceDeviceCell({ record }: { record: AttendanceRecord }) {
-  const entryCode = record.check_in_device_code || null;
-  const exitCode = record.check_out_device_code || null;
-  if (!entryCode && !exitCode) {
-    return <span className="text-[10px] text-slate-300">—</span>;
-  }
+function relationBranchName(value: AttendanceRecord["check_in_scan_branch"]) {
+  if (Array.isArray(value)) return value[0]?.name || null;
+  return value?.name || null;
+}
 
-  const sameDevice = !!entryCode && entryCode === exitCode;
-  const entries = sameDevice
-    ? [{ key: entryCode, label: workstationName(entryCode)!, action: "G + Ç" }]
-    : [
-        ...(entryCode ? [{ key: `in-${entryCode}`, label: workstationName(entryCode)!, action: "G" }] : []),
-        ...(exitCode ? [{ key: `out-${exitCode}`, label: workstationName(exitCode)!, action: "Ç" }] : []),
-      ];
+function AttendanceDeviceCell({ record }: { record: AttendanceRecord }) {
+  // The most recent punch decides which workstation branch is shown.
+  const isCheckOut = !!record.check_out_time;
+  const branch = isCheckOut
+    ? relationBranchName(record.check_out_scan_branch) || relationBranchName(record.check_in_scan_branch)
+    : relationBranchName(record.check_in_scan_branch);
+  const code = isCheckOut
+    ? record.check_out_device_code || record.check_in_device_code
+    : record.check_in_device_code;
+  const label = branch || workstationName(code);
+  if (!label) return <span className="text-[10px] text-slate-300">—</span>;
 
   return (
-    <div className="flex min-w-0 flex-col items-center gap-1">
-      {entries.map(item => (
-        <span
-          key={item.key}
-          title={sameDevice ? `Giriş ve çıkış · ${item.label}` : `${item.action === "G" ? "Giriş" : "Çıkış"} · ${item.label}`}
-          className="inline-flex h-[19px] max-w-full min-w-0 items-center gap-1 rounded-md border border-violet-200 bg-violet-50/80 px-1.5 text-[9px] font-bold leading-none text-violet-800"
-        >
-          <Monitor size={10} className="shrink-0 text-violet-600" />
-          <span className="shrink-0 text-[8px] font-black text-violet-500">{item.action}</span>
-          <span className="min-w-0 truncate">{item.label}</span>
-        </span>
-      ))}
-    </div>
+    <span
+      title={`${isCheckOut ? "Son çıkış" : "Son giriş"} · ${label}`}
+      className="inline-flex h-[22px] max-w-full min-w-0 items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 text-[9px] font-bold text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,.04)]"
+    >
+      <Monitor size={11} className="shrink-0 text-slate-500" />
+      <span className="truncate">{label}</span>
+    </span>
   );
 }
 
@@ -472,6 +472,10 @@ export default function AttendanceTable({
             check_out_time,
             check_in_device_code,
             check_out_device_code,
+            check_in_scan_branch_id,
+            check_out_scan_branch_id,
+            check_in_scan_branch:branches!attendance_check_in_scan_branch_id_fkey(name),
+            check_out_scan_branch:branches!attendance_check_out_scan_branch_id_fkey(name),
             break_hours,
             working_hours,
             status,
@@ -964,7 +968,7 @@ export default function AttendanceTable({
               </th>
 
               <th title="Geçmiş hafta içi eksik gün ve çıkışlar" className="w-[6%] border-b border-r border-slate-200 bg-slate-100 px-0.5 py-2 text-center">
-                <span className="text-[9px] font-extrabold uppercase text-slate-600">Eksik</span>
+                <span className="text-[9px] font-extrabold uppercase text-slate-600">Eksik Gün</span>
               </th>
               <th className="w-[19%] border-b border-slate-200 bg-slate-100 px-1 py-2 text-center">
                 <span className="inline-flex items-center justify-center gap-1 text-[9px] font-extrabold uppercase tracking-wider text-violet-700">

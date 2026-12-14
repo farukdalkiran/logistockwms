@@ -2,15 +2,13 @@ import type { DeviceClientInfo, DeviceType } from "@/lib/device-identity";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-type DeviceEventType = "LOGIN" | "LOGOUT" | "ANNOUNCEMENT_READ";
+type DeviceEventType = "LOGIN" | "LOGOUT";
 type DeviceEventInput = {
   db: any;
   userId: string;
   branchId: string | null;
   deviceInfo: DeviceClientInfo;
   eventType: DeviceEventType;
-  announcementId?: string;
-  announcementRevision?: number;
 };
 
 const DEVICE_TYPES: DeviceType[] = ["desktop", "mobile", "tablet", "unknown"];
@@ -49,10 +47,6 @@ export async function ensureDeviceIdentity(db: any, branchId: string | null, dev
 export async function persistDeviceEvent(input: DeviceEventInput) {
   const { db, userId, branchId, deviceInfo, eventType } = input;
   if (!UUID.test(userId) || !UUID.test(deviceInfo.sessionId)) throw new Error("Oturum veya kullanıcı kimliği geçersiz.");
-  if (eventType === "ANNOUNCEMENT_READ" &&
-    (!input.announcementId || !UUID.test(input.announcementId) || !Number.isInteger(input.announcementRevision))) {
-    throw new Error("Duyuru cihaz olayı eksik.");
-  }
   const device = await ensureDeviceIdentity(db, branchId, deviceInfo);
   const { error } = await db.from("wms_device_events").insert({
     user_id: userId,
@@ -60,8 +54,8 @@ export async function persistDeviceEvent(input: DeviceEventInput) {
     branch_id: device.branchId,
     session_id: deviceInfo.sessionId,
     event_type: eventType,
-    announcement_id: eventType === "ANNOUNCEMENT_READ" ? input.announcementId : null,
-    announcement_revision: eventType === "ANNOUNCEMENT_READ" ? input.announcementRevision : null,
+    announcement_id: null,
+    announcement_revision: null,
   });
   if (error) throw new Error("Cihaz hareketi kaydedilemedi.");
   return device.deviceId;

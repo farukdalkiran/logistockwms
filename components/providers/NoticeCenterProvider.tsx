@@ -18,7 +18,7 @@ export function useNoticeCenter() {
   return value;
 }
 export function NoticeCenterProvider({ children }: { children: ReactNode }) {
-  const { userId, managerBranchId } = useWms();
+  const { userId } = useWms();
   const [developer,setDeveloper] = useState(false);
   const [announcements,setAnnouncements] = useState<WmsAnnouncement[]>([]);
   const [unreadIds,setUnreadIds] = useState<string[]>([]);
@@ -100,19 +100,18 @@ export function NoticeCenterProvider({ children }: { children: ReactNode }) {
     if (!userId || running.current || (!force && Date.now()-lastFetch.current<5*60*1000)) return;
     running.current=true; lastFetch.current=Date.now(); setLoading(true);
     try {
-      const deviceInfo = getClientDeviceInfo(userId);
-      const result=await getNoticeCenterSnapshot(deviceInfo);
+      const result=await getNoticeCenterSnapshot();
       if(account.current!==userId) return;
       if(!result.ok){setError(result.error);return;}
       const d=result.data, now=Date.now();
-      const current=d.announcements.filter(a=>a.is_active&&!a.deleted_at&&Date.parse(a.published_at)<=now&&(!a.expires_at||Date.parse(a.expires_at)>now)&&(!a.target_user_id||a.target_user_id===userId)&&(a.target_user_id?true:a.target_branch_ids?!!d.deviceBranchId&&a.target_branch_ids.includes(d.deviceBranchId):!a.target_branch_id||a.target_branch_id===d.deviceBranchId));
+      const current=d.announcements.filter(a=>a.is_active&&!a.deleted_at&&Date.parse(a.published_at)<=now&&(!a.expires_at||Date.parse(a.expires_at)>now)&&(d.developer||!a.target_user_id||a.target_user_id===userId));
       const keys=current.filter(a=>d.unreadIds.includes(a.id)).map(a=>a.id+":"+(a.revision??1));
       if(keys.some(key=>!seen.current.has(key))) chime();
       keys.forEach(key=>seen.current.add(key));
       setDeveloper(d.developer);setAnnouncements(current);setUnreadIds(d.unreadIds);setTicketCount(d.openTicketCount);setError("");
     } catch { if(account.current===userId)setError("Bildirimler yüklenemedi."); }
     finally {running.current=false;setLoading(false);}
-  },[userId,managerBranchId,chime]);
+  },[userId,chime]);
   useEffect(()=>{
     lastFetch.current=0;seen.current.clear();pendingSound.current=false;
     setAnnouncements([]);setUnreadIds([]);setTicketCount(0);setDeveloper(false);setOpen(false);setPopup(null);setSupport(false);
@@ -134,13 +133,12 @@ export function NoticeCenterProvider({ children }: { children: ReactNode }) {
     const id=popup.id;
     const wasUnread=unreadIds.includes(id);
     try {
-      const deviceInfo=getClientDeviceInfo(userId);
-      const r=await acknowledgeWmsAnnouncement(id,deviceInfo);
+      const r=await acknowledgeWmsAnnouncement(id);
       if(!r.ok){setError(r.error);return;}
       if(wasUnread)setUnreadIds(old=>old.filter(x=>x!==id));
       setPopup(null);
     } catch {
-      setError("Okunma ve cihaz bilgisi kaydedilemedi.");
+      setError("Duyuru okundu bilgisi kaydedilemedi.");
     }
   };
   const count=announcements.filter(a=>unreadIds.includes(a.id)).length;

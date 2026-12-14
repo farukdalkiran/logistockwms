@@ -5,7 +5,6 @@ import { AlertTriangle, Archive, ArrowLeft, Bell, CheckCircle2, ChevronRight, Cl
   FileImage, Filter, Headset, Inbox, Loader2, LockKeyhole, Megaphone, MessageSquare, Pencil,
   Plus, RefreshCw, RotateCcw, Search, Send, ShieldCheck, Trash2, Users, X } from "lucide-react";
 import { useWms } from "@/components/providers/WmsSessionProvider";
-import { getClientDeviceInfo } from "@/lib/device-identity";
 import { submitSupportTicket, type SupportCategory } from "@/app/actions/notice-center";
 import {
   acknowledgeAdvancedAnnouncement, getAdvancedAnnouncements, getAdvancedSupportOverview,
@@ -277,7 +276,7 @@ export function AnnouncementView({onChanged}:{onChanged:()=>void}) {
   const refresh=useCallback(async()=>{
     if (!userId) { setLoading(false); return; }
     setLoading(true);setError("");
-    const result=await getAdvancedAnnouncements(getClientDeviceInfo(userId));setLoading(false);
+    const result=await getAdvancedAnnouncements();setLoading(false);
     if(!result.ok){setError(result.error);return;}
     setAnnouncements(result.data.announcements);setDeveloper(result.data.developer);
     setUnread(result.data.unreadIds);setBranches(result.data.branches);setMetrics(result.data.metrics);
@@ -318,9 +317,9 @@ export function AnnouncementView({onChanged}:{onChanged:()=>void}) {
   };
   const mark=async(a:Announcement)=>{
     if (!userId) return;
-    const r=await acknowledgeAdvancedAnnouncement(a.id,getClientDeviceInfo(userId));
+    const r=await acknowledgeAdvancedAnnouncement(a.id);
     if(!r.ok){setError(r.error);return;}
-    setUnread(ids=>ids.filter(id=>id!==a.id));setNotice("Duyuru okundu olarak kaydedildi.");onChanged();
+    setUnread(ids=>ids.filter(id=>id!==a.id));setNotice("Duyuru hesap için okundu olarak kaydedildi.");onChanged();
   };
   const openInsight=async(a:Announcement)=>{
     setSelected(a);setInsight(null);setInsightBusy(true);setError("");
