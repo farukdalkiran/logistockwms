@@ -4,7 +4,7 @@ import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { createClient as createSessionClient } from "@/lib/supabase/server";
 import { randomUUID } from "node:crypto";
 import type { DeviceClientInfo } from "@/lib/device-identity";
-import { persistDeviceEvent } from "@/lib/device-tracking-server";
+import { ensureDeviceIdentity, persistDeviceEvent } from "@/lib/device-tracking-server";
 
 const CATEGORIES = ["GENERAL", "TECHNICAL", "ORDERS", "STOCK", "ATTENDANCE", "TRANSFER", "CARGO"] as const;
 const STATES = ["OPEN", "IN_PROGRESS", "COMPLETED"] as const;
@@ -75,7 +75,7 @@ function message(error: unknown) {
   return error instanceof Error ? error.message : "İşlem gerçekleştirilemedi.";
 }
 
-export async function getNoticeCenterSnapshot(): Promise<Result<{
+export async function getNoticeCenterSnapshot(deviceInfo: DeviceClientInfo): Promise<Result<{
   developer: boolean;
   announcements: WmsAnnouncement[];
   branches: { id: string; name: string }[];
@@ -84,6 +84,7 @@ export async function getNoticeCenterSnapshot(): Promise<Result<{
 }>> {
   try {
     const ctx = await actor();
+    const device = await ensureDeviceIdentity(ctx.db, ctx.branchId, deviceInfo);
     const now = new Date().toISOString();
     let query = ctx.db.from("wms_announcements")
       .select("id,title,body,image_url,target_branch_id,target_user_id,target_branch_ids,expires_at,deleted_at,revision,is_active,published_at,created_at")
@@ -113,8 +114,10 @@ export async function getNoticeCenterSnapshot(): Promise<Result<{
     const ids = current.map(a => a.id);
     const [readResult, ticketsResult] = await Promise.all([
       ids.length
-        ? ctx.db.from("wms_announcement_reads")
-          .select("announcement_id,revision").eq("user_id", ctx.id).in("announcement_id", ids)
+        ? ctx.db.from("wms_device_events")
+          .select("announcement_id,announcement_revision")
+          .eq("user_id", ctx.id).eq("device_id", device.deviceId)
+          .eq("event_type", "ANNOUNCEMENT_READ").in("announcement_id", ids).limit(10000)
         : Promise.resolve({ data: [], error: null }),
       ctx.isDeveloper
         ? ctx.db.from("wms_support_tickets").select("id", { count: "exact", head: true })
@@ -122,7 +125,7 @@ export async function getNoticeCenterSnapshot(): Promise<Result<{
         : Promise.resolve({ count: 0, error: null }),
     ]);
     if (readResult.error || ticketsResult.error) throw new Error("Bildirim sayacı yüklenemedi.");
-    const versions = new Map((readResult.data ?? []).map(r => [r.announcement_id, r.revision]));
+    const versions = new Map((readResult.data ?? []).map(r => [r.announcement_id, r.announcement_revision]));
     // Personel için yalnızca okunmamış destek yanıtlarının sayısı. Genel yenileme sıklığı değişmez.
     let supportIndicator = ticketsResult.count ?? 0;
     if (!ctx.isDeveloper) {
@@ -161,7 +164,7 @@ export async function getNoticeCenterSnapshot(): Promise<Result<{
   }
 }
 
-export async function acknowledgeWmsAnnouncement(id: string, deviceInfo?: DeviceClientInfo): Promise<Result<true>> {
+export async function acknowledgeWmsAnnouncement(id: string, deviceInfo: DeviceClientInfo): Promise<Result<true>> {
   try {
     if (!isUuid(id)) throw new Error("Geçersiz duyuru.");
     const ctx = await actor();
@@ -177,21 +180,11 @@ export async function acknowledgeWmsAnnouncement(id: string, deviceInfo?: Device
       ? Boolean(ctx.branchId && data.target_branch_ids.includes(ctx.branchId))
       : (!data.target_branch_id || ctx.branchId === data.target_branch_id);
     if (!allowed) throw new Error("Bu duyuru şubenize ait değil.");
-    const { error: saveError } = await ctx.db.from("wms_announcement_reads")
-      .upsert({ announcement_id: id, user_id: ctx.id, revision: data.revision, read_at: new Date().toISOString() },
-        { onConflict: "announcement_id,user_id" });
-    if (saveError) throw new Error("Okundu bilgisi kaydedilemedi.");
-    if (deviceInfo) {
-      try {
-        await persistDeviceEvent({
-          db: ctx.db, userId: ctx.id, branchId: ctx.branchId, deviceInfo,
-          eventType: "ANNOUNCEMENT_READ", announcementId: id, announcementRevision: data.revision,
-        });
-      } catch (deviceError) {
-        // Keep the existing acknowledgement reliable even if optional telemetry is unavailable.
-        console.error("[WMS_ANNOUNCEMENT_DEVICE_READ]", deviceError);
-      }
-    }
+    if (!deviceInfo) throw new Error("Cihaz bilgisi alınamadı. Duyuruyu bu cihazdan tekrar açın.");
+    await persistDeviceEvent({
+      db: ctx.db, userId: ctx.id, branchId: ctx.branchId, deviceInfo,
+      eventType: "ANNOUNCEMENT_READ", announcementId: id, announcementRevision: data.revision,
+    });
     return { ok: true, data: true };
   } catch (error) { return { ok: false, error: message(error) }; }
 }
