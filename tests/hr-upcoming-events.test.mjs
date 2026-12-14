@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getEmployeeFunTitle, getIstanbulToday, getUpcomingEmployeeEvents } from "../lib/hr/upcoming-events.ts";
+import { getEmployeeFunTitle, getIstanbulToday, getUpcomingEmployeeEvents, isLateAttendanceEntry } from "../lib/hr/upcoming-events.ts";
 
 function person(id, birthday = null, birthday_month_day = null, employment_date = null) {
   return { id, full_name: `Personel ${id}`, birthday, birthday_month_day, employment_date };
@@ -85,4 +85,47 @@ test("a strong on-time record earns the Dakiklik Efsanesi title", () => {
     cargoSessions: 0, cargoPackages: 0, attendanceEntries: 35, lateEntries: 0,
   });
   assert.equal(title.title, "Dakiklik Efsanesi");
+});
+
+
+test("Faruk receives the Boss title and Emre Yorulmaz receives the LEGO intelligence title", () => {
+  assert.equal(getEmployeeFunTitle("Developer", undefined, false, "39760").title, "Boss");
+  const title = getEmployeeFunTitle("Depo Personeli", undefined, false, "10294");
+  assert.equal(title.title, "LEGO İstihbarat Teşkilatı");
+  assert.match(title.detail, /ajanlık mizahı/);
+});
+
+test("selected team members keep their official title without an extra playful title", () => {
+  for (const employeeId of ["46429", "90324", "10372"]) {
+    assert.equal(getEmployeeFunTitle("Görev Ünvanı", undefined, false, employeeId), null);
+  }
+});
+
+test("inventory leader and counting activity receive operation-based titles", () => {
+  const inventoryTitle = getEmployeeFunTitle("Depo Personeli", {
+    cargoSessions: 0, cargoPackages: 0, attendanceEntries: 0, lateEntries: 0,
+    putawayEvents: 310, pickingEvents: 4,
+  }, false, "65761", true);
+  assert.equal(inventoryTitle.title, "Raflama Üstadı");
+  assert.match(inventoryTitle.detail, /310 raflama/);
+
+  const countTitle = getEmployeeFunTitle("Depo Personeli", {
+    cargoSessions: 12, cargoPackages: 944, attendanceEntries: 52, lateEntries: 16,
+    countExports: 4, manualScanCompleted: 6,
+  });
+  assert.equal(countTitle.title, "Sayım Operatörü");
+  assert.match(countTitle.detail, /4 sayım Excel çıktısı/);
+});
+
+test("late-entry title uses known individual shift start times", () => {
+  // 09:00 başlangıçlı Emre Eroğlu: 09:15 tolerans süresi.
+  assert.equal(isLateAttendanceEntry("46959", "2026-12-14T06:15:00Z"), false);
+  assert.equal(isLateAttendanceEntry("46959", "2026-12-14T06:16:00Z"), true);
+  // Oğuz Yılmaz için Çarşamba/Perşembe 09:00; diğer günler 08:00.
+  assert.equal(isLateAttendanceEntry("10300", "2026-12-16T06:10:00Z"), false);
+  assert.equal(isLateAttendanceEntry("10300", "2026-12-16T06:16:00Z"), true);
+  assert.equal(isLateAttendanceEntry("10300", "2026-12-14T05:16:00Z"), true);
+  // Ayşe Yiğitoğlu 07:00 başlar.
+  assert.equal(isLateAttendanceEntry("38310", "2026-12-14T04:15:00Z"), false);
+  assert.equal(isLateAttendanceEntry("38310", "2026-12-14T04:16:00Z"), true);
 });
