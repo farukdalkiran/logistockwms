@@ -37,7 +37,8 @@ export default function UpcomingSpecialDays({
     () => events.filter(event => filter === "all" || event.kind === filter),
     [events, filter],
   );
-  const nextEvent = events[0] ?? null;
+  const nextEvent = filtered[0] ?? null;
+  const additionalEvents = filtered.slice(1, 5);
   const filters: { id: EventFilter; label: string; count: number }[] = [
     { id: "all", label: "Tümü", count: events.length },
     { id: "birthday", label: "Doğum günü", count: birthdays },
@@ -131,9 +132,13 @@ export default function UpcomingSpecialDays({
               <div className="mt-3 rounded-lg border border-dashed border-white/10 px-3 py-5 text-center text-[10px] text-slate-400">
                 Bu kategoride yaklaşan kayıt yok.
               </div>
+            ) : additionalEvents.length === 0 ? (
+              <p className="mt-2 rounded-lg border border-white/[.08] bg-white/[.035] px-3 py-3 text-[9px] text-slate-400">
+                Sıradaki özel gün yukarıda listeleniyor.
+              </p>
             ) : (
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                {filtered.slice(0, 4).map((event, index) => {
+                {additionalEvents.map((event, index) => {
                   const date = eventDate(event.date);
                   const isBirthday = event.kind === "birthday";
                   const Icon = isBirthday ? Cake : Award;
@@ -161,9 +166,9 @@ export default function UpcomingSpecialDays({
                 })}
               </div>
             )}
-            {filtered.length > 4 && (
+            {filtered.length > 5 && (
               <p className="mt-2 text-right text-[8px] font-semibold text-slate-500">
-                +{filtered.length - 4} diğer özel gün
+                +{filtered.length - 5} diğer özel gün
               </p>
             )}
           </>
