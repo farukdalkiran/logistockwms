@@ -127,6 +127,7 @@ export async function processAttendanceScan(
           rounded_check_in: roundedTimeIso,
           check_in_device_id: scanDevice?.deviceId ?? null,
           check_in_device_code: scanDevice?.deviceCode ?? null,
+          check_in_scan_branch_id: scanDevice?.branchId ?? activeBranchId,
           status: 'ON_TIME'
         });
 
@@ -192,6 +193,7 @@ export async function processAttendanceScan(
           rounded_check_out: roundedTimeIso,
           check_out_device_id: scanDevice?.deviceId ?? null,
           check_out_device_code: scanDevice?.deviceCode ?? null,
+          check_out_scan_branch_id: scanDevice?.branchId ?? activeBranchId,
           break_hours: breakHours,
           working_hours: parseFloat(netWorkingHours.toFixed(2))
         })
