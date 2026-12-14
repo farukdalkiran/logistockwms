@@ -212,7 +212,7 @@ export async function manageAdvancedTicket(ticketId: string, input: {
 }
 
 // Existing anonymous/branch sessions are never trusted to choose who can read an announcement.
-async function eligibleAnnouncements(ctx: Awaited<ReturnType<typeof actor>>) {
+async function eligibleAnnouncements(ctx: Awaited<ReturnType<typeof actor>>, effectiveBranchId: string | null = ctx.branchId) {
   let query = ctx.db.from("wms_announcements").select("*").order("created_at", { ascending: false }).limit(150);
   if (!ctx.developer) query = query.is("deleted_at", null).eq("is_active", true)
     .lte("published_at", new Date().toISOString()).or(`target_user_id.is.null,target_user_id.eq.${ctx.id}`);
@@ -221,7 +221,7 @@ async function eligibleAnnouncements(ctx: Awaited<ReturnType<typeof actor>>) {
   const now = Date.now();
   return ((data || []) as Announcement[]).filter(a =>
     ctx.developer || (
-      (!a.expires_at || Date.parse(a.expires_at) > now) && isTargeted(a, ctx.branchId, ctx.id)
+      (!a.expires_at || Date.parse(a.expires_at) > now) && isTargeted(a, effectiveBranchId, ctx.id)
     )
   );
 }
@@ -235,7 +235,7 @@ export async function getAdvancedAnnouncements(deviceInfo: DeviceClientInfo): Pr
     const ctx = await actor();
     const device = await ensureDeviceIdentity(ctx.db, ctx.branchId, deviceInfo);
     const [announcements, branchResult] = await Promise.all([
-      eligibleAnnouncements(ctx),
+      eligibleAnnouncements(ctx, device.branchId),
       ctx.developer ? ctx.db.from("branches").select("id,name").order("name").limit(200)
         : Promise.resolve({ data: [], error: null }),
     ]);
@@ -243,11 +243,10 @@ export async function getAdvancedAnnouncements(deviceInfo: DeviceClientInfo): Pr
 
     const activeIds = announcements.filter(a =>
       a.is_active && !a.deleted_at && Date.parse(a.published_at) <= Date.now() &&
-      (!a.expires_at || Date.parse(a.expires_at) > Date.now()) && isTargeted(a, ctx.branchId, ctx.id)
+      (!a.expires_at || Date.parse(a.expires_at) > Date.now()) && isTargeted(a, device.branchId, ctx.id)
     ).map(a => a.id);
     const currentReadResult = activeIds.length
-      ? await ctx.db.from("wms_device_events")
-          .select("announcement_id,announcement_revision")
+      ? await ctx.db.from("wms_device_events").select("announcement_id,announcement_revision")
           .eq("event_type", "ANNOUNCEMENT_READ").eq("user_id", ctx.id).eq("device_id", device.deviceId)
           .in("announcement_id", activeIds).limit(5000)
       : { data: [], error: null };
@@ -259,40 +258,64 @@ export async function getAdvancedAnnouncements(deviceInfo: DeviceClientInfo): Pr
       const announcementIds = announcements.map(a => a.id);
       const [peopleResult, loginEventsResult, readEventsResult] = await Promise.all([
         ctx.db.from("profiles").select("id,branch_id").limit(2500),
-        ctx.db.from("wms_device_events").select("user_id,device_id")
-          .eq("event_type", "LOGIN").limit(20000),
-        ctx.db.from("wms_device_events").select("user_id,device_id,announcement_id,announcement_revision")
+        ctx.db.from("wms_device_events").select("user_id,device_id,branch_id,created_at")
+          .eq("event_type", "LOGIN").order("created_at", { ascending: false }).limit(20000),
+        ctx.db.from("wms_device_events").select("user_id,device_id,branch_id,announcement_id,announcement_revision")
           .eq("event_type", "ANNOUNCEMENT_READ").in("announcement_id", announcementIds).limit(20000),
       ]);
       if (peopleResult.error || loginEventsResult.error || readEventsResult.error) {
         throw new Error("Duyuru cihaz sayaçları yüklenemedi.");
       }
       const people = peopleResult.data || [];
-      const devicesByUser = new Map<string, Set<string>>();
+      const loginEvents = (loginEventsResult.data || []) as any[];
+      const readEvents = (readEventsResult.data || []) as any[];
+      const userDevices = new Map<string, Set<string>>();
+      const branchByPair = new Map<string, string | null>();
       const addDevice = (userId: string, deviceId: string) => {
-        let set = devicesByUser.get(userId);
-        if (!set) { set = new Set<string>(); devicesByUser.set(userId, set); }
+        let set = userDevices.get(userId);
+        if (!set) { set = new Set<string>(); userDevices.set(userId, set); }
         set.add(deviceId);
       };
-      for (const event of (loginEventsResult.data || []) as any[]) addDevice(event.user_id, event.device_id);
-      for (const event of (readEventsResult.data || []) as any[]) addDevice(event.user_id, event.device_id);
+      for (const event of loginEvents) {
+        addDevice(event.user_id, event.device_id);
+        const key = event.user_id + ":" + event.device_id;
+        if (!branchByPair.has(key)) branchByPair.set(key, event.branch_id || null);
+      }
+      for (const event of readEvents) {
+        addDevice(event.user_id, event.device_id);
+        const key = event.user_id + ":" + event.device_id;
+        if (!branchByPair.has(key) && event.branch_id) branchByPair.set(key, event.branch_id);
+      }
+      const allDeviceIds = [...new Set([...userDevices.values()].flatMap(set => [...set]))];
+      const devicesResult = allDeviceIds.length
+        ? await ctx.db.from("wms_devices").select("id,assigned_branch_id").in("id", allDeviceIds).limit(20000)
+        : { data: [], error: null };
+      if (devicesResult.error) throw new Error("Duyuru cihaz eşleşmeleri alınamadı.");
+      const deviceBranchById = new Map((devicesResult.data || []).map((row: any) => [row.id, row.assigned_branch_id || null]));
+
       const readsByAnnouncement = new Map<string, Set<string>>();
       for (const a of announcements) readsByAnnouncement.set(a.id, new Set<string>());
-      for (const event of (readEventsResult.data || []) as any[]) {
+      for (const event of readEvents) {
         const a = announcements.find(item => item.id === event.announcement_id);
         if (a && a.revision === event.announcement_revision) {
           readsByAnnouncement.get(a.id)?.add(event.user_id + ":" + event.device_id);
         }
       }
+
       for (const a of announcements) {
-        const targeted = people.filter(p => isTargeted(a, p.branch_id, p.id));
         let target = 0, seen = 0;
-        for (const person of targeted) {
-          const registeredDevices = [...(devicesByUser.get(person.id) || [])];
-          const pairs = registeredDevices.length ? registeredDevices : [null];
-          target += pairs.length;
+        for (const person of people as any[]) {
+          const registeredDevices = [...(userDevices.get(person.id) || [])];
+          if (!registeredDevices.length) {
+            if (isTargeted(a, person.branch_id, person.id)) target++;
+            continue;
+          }
           for (const deviceId of registeredDevices) {
-            if (readsByAnnouncement.get(a.id)?.has(person.id + ":" + deviceId)) seen++;
+            const pair = person.id + ":" + deviceId;
+            const branchId = deviceBranchById.get(deviceId) || branchByPair.get(pair) || person.branch_id;
+            if (!isTargeted(a, branchId || null, person.id)) continue;
+            target++;
+            if (readsByAnnouncement.get(a.id)?.has(pair)) seen++;
           }
         }
         metrics[a.id] = { target, seen, percent: target ? Math.round(seen / target * 100) : 0 };
