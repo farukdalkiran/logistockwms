@@ -48,6 +48,7 @@ export default async function HRManagementPage() {
   const today = getIstanbulToday();
   const personnel = (employees || []) as EmployeeCelebrationSource[];
   const events = getUpcomingEmployeeEvents(personnel, today, 90);
+  const releaseLabel = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || "LOCAL";
   const upcomingBirthdays = events.filter(event => event.kind === "birthday").length;
   const upcomingAnniversaries = events.filter(event => event.kind === "anniversary").length;
 
@@ -63,6 +64,10 @@ export default async function HRManagementPage() {
                   <Fingerprint size={13} /> İNSAN KAYNAKLARI · CANLI OPERASYON
                 </span>
                 <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[9px] font-bold text-slate-600 shadow-sm">{branchName}</span>
+                <span title="Yayınlanan sürüm" className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[9px] font-extrabold tracking-wide text-emerald-700">
+                  <span className="relative flex h-1.5 w-1.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70"/><span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500"/></span>
+                  YAYINDA · {releaseLabel}
+                </span>
               </div>
               <h1 className="bg-gradient-to-r from-[#0B1120] via-[#263a5e] to-[#AD46FF] bg-clip-text text-[25px] font-black tracking-tight text-transparent sm:text-[30px]">Mesai Yönetim Merkezi</h1>
               <p className="mt-2 max-w-[520px] text-[13px] leading-6 text-slate-600">
