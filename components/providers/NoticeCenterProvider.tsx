@@ -104,7 +104,7 @@ export function NoticeCenterProvider({ children }: { children: ReactNode }) {
       if(account.current!==userId) return;
       if(!result.ok){setError(result.error);return;}
       const d=result.data, now=Date.now();
-      const current=d.announcements.filter(a=>a.is_active&&!a.deleted_at&&Date.parse(a.published_at)<=now&&(!a.expires_at||Date.parse(a.expires_at)>now)&&(!a.target_user_id||a.target_user_id===userId)&&(a.target_user_id?true:a.target_branch_ids?!!managerBranchId&&a.target_branch_ids.includes(managerBranchId):!a.target_branch_id||a.target_branch_id===managerBranchId));
+      const current=d.announcements.filter(a=>a.is_active&&!a.deleted_at&&Date.parse(a.published_at)<=now&&(!a.expires_at||Date.parse(a.expires_at)>now)&&(!a.target_user_id||a.target_user_id===userId)&&(a.target_user_id?true:a.target_branch_ids?!!d.deviceBranchId&&a.target_branch_ids.includes(d.deviceBranchId):!a.target_branch_id||a.target_branch_id===d.deviceBranchId));
       const keys=current.filter(a=>d.unreadIds.includes(a.id)).map(a=>a.id+":"+(a.revision??1));
       if(keys.some(key=>!seen.current.has(key))) chime();
       keys.forEach(key=>seen.current.add(key));
