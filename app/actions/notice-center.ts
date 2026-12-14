@@ -127,7 +127,11 @@ export async function getNoticeCenterSnapshot(deviceInfo: DeviceClientInfo): Pro
         : Promise.resolve({ count: 0, error: null }),
     ]);
     if (readResult.error || ticketsResult.error) throw new Error("Bildirim sayacı yüklenemedi.");
-    const versions = new Map((readResult.data ?? []).map(r => [r.announcement_id, r.announcement_revision]));
+    const versions = new Map<string, number>();
+    for (const row of readResult.data ?? []) {
+      const revision = Number(row.announcement_revision) || 0;
+      versions.set(row.announcement_id, Math.max(versions.get(row.announcement_id) || 0, revision));
+    }
     // Personel için yalnızca okunmamış destek yanıtlarının sayısı. Genel yenileme sıklığı değişmez.
     let supportIndicator = ticketsResult.count ?? 0;
     if (!ctx.isDeveloper) {
