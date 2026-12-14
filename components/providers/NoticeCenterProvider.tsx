@@ -130,7 +130,7 @@ export function NoticeCenterProvider({ children }: { children: ReactNode }) {
   const openAnnouncements=useCallback(()=>{setSupport(false);setOpen(true);void load(true);},[load]);
   const toggleSound=()=>{const next=!sound;soundRef.current=next;setSound(next);if(!next)pendingSound.current=false;try{localStorage.setItem("wms-notice-sound",next?"on":"off");}catch{}};
   const mark=async()=>{
-    if(!popup)return;
+    if(!popup || !userId)return;
     const id=popup.id;
     const wasUnread=unreadIds.includes(id);
     try {
