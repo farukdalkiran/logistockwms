@@ -16,7 +16,6 @@ import {
   Coffee,
   CalendarDays,
   CheckCircle2,
-  Calendar,
   AlertTriangle,
   Code2,
   LogIn,
