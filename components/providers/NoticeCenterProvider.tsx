@@ -52,8 +52,8 @@ export function NoticeCenterProvider({ children }: { children: ReactNode }) {
     }
     let cancelled = false;
     try {
-      const info = getClientDeviceInfo();
-      const marker = `wms:device-login:${userId}:${info.deviceKey}`;
+      const info = getClientDeviceInfo(userId);
+      const marker = `wms:device-login:${userId}:${info.deviceKey}:${info.sessionId}`;
       loginMarker.current = marker;
       if (sessionStorage.getItem(marker) === "1") return;
       void registerDeviceLogin(info).then((result) => {
@@ -100,11 +100,12 @@ export function NoticeCenterProvider({ children }: { children: ReactNode }) {
     if (!userId || running.current || (!force && Date.now()-lastFetch.current<5*60*1000)) return;
     running.current=true; lastFetch.current=Date.now(); setLoading(true);
     try {
-      const result=await getNoticeCenterSnapshot();
+      const deviceInfo = getClientDeviceInfo(userId);
+      const result=await getNoticeCenterSnapshot(deviceInfo);
       if(account.current!==userId) return;
       if(!result.ok){setError(result.error);return;}
       const d=result.data, now=Date.now();
-      const current=d.announcements.filter(a=>a.is_active&&!a.deleted_at&&Date.parse(a.published_at)<=now&&(!a.expires_at||Date.parse(a.expires_at)>now)&&(!a.target_user_id||a.target_user_id===userId)&&(a.target_user_id?true:a.target_branch_ids?!!managerBranchId&&a.target_branch_ids.includes(managerBranchId):!a.target_branch_id||a.target_branch_id===managerBranchId));
+      const current=d.announcements.filter(a=>a.is_active&&!a.deleted_at&&Date.parse(a.published_at)<=now&&(!a.expires_at||Date.parse(a.expires_at)>now)&&(!a.target_user_id||a.target_user_id===userId)&&(a.target_user_id?true:a.target_branch_ids?!!d.deviceBranchId&&a.target_branch_ids.includes(d.deviceBranchId):!a.target_branch_id||a.target_branch_id===d.deviceBranchId));
       const keys=current.filter(a=>d.unreadIds.includes(a.id)).map(a=>a.id+":"+(a.revision??1));
       if(keys.some(key=>!seen.current.has(key))) chime();
       keys.forEach(key=>seen.current.add(key));
@@ -129,11 +130,11 @@ export function NoticeCenterProvider({ children }: { children: ReactNode }) {
   const openAnnouncements=useCallback(()=>{setSupport(false);setOpen(true);void load(true);},[load]);
   const toggleSound=()=>{const next=!sound;soundRef.current=next;setSound(next);if(!next)pendingSound.current=false;try{localStorage.setItem("wms-notice-sound",next?"on":"off");}catch{}};
   const mark=async()=>{
-    if(!popup)return;
+    if(!popup || !userId)return;
     const id=popup.id;
     const wasUnread=unreadIds.includes(id);
     try {
-      const deviceInfo=getClientDeviceInfo();
+      const deviceInfo=getClientDeviceInfo(userId);
       const r=await acknowledgeWmsAnnouncement(id,deviceInfo);
       if(!r.ok){setError(r.error);return;}
       if(wasUnread)setUnreadIds(old=>old.filter(x=>x!==id));

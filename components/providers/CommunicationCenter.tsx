@@ -5,6 +5,7 @@ import { AlertTriangle, Archive, ArrowLeft, Bell, CheckCircle2, ChevronRight, Cl
   FileImage, Filter, Headset, Inbox, Loader2, LockKeyhole, Megaphone, MessageSquare, Pencil,
   Plus, RefreshCw, RotateCcw, Search, Send, ShieldCheck, Trash2, Users, X } from "lucide-react";
 import { useWms } from "@/components/providers/WmsSessionProvider";
+import { getClientDeviceInfo } from "@/lib/device-identity";
 import { submitSupportTicket, type SupportCategory } from "@/app/actions/notice-center";
 import {
   acknowledgeAdvancedAnnouncement, getAdvancedAnnouncements, getAdvancedSupportOverview,
@@ -251,6 +252,7 @@ function SupportView({onChanged}:{onChanged:()=>void}) {
 }
 
 export function AnnouncementView({onChanged}:{onChanged:()=>void}) {
+  const { userId } = useWms();
   const [announcements,setAnnouncements]=useState<Announcement[]>([]);
   const [branches,setBranches]=useState<Branch[]>([]);
   const [developer,setDeveloper]=useState(false);
@@ -273,12 +275,13 @@ export function AnnouncementView({onChanged}:{onChanged:()=>void}) {
   const [busy,setBusy]=useState(false);const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");const [notice,setNotice]=useState("");
   const refresh=useCallback(async()=>{
+    if (!userId) { setLoading(false); return; }
     setLoading(true);setError("");
-    const result=await getAdvancedAnnouncements();setLoading(false);
+    const result=await getAdvancedAnnouncements(getClientDeviceInfo(userId));setLoading(false);
     if(!result.ok){setError(result.error);return;}
     setAnnouncements(result.data.announcements);setDeveloper(result.data.developer);
     setUnread(result.data.unreadIds);setBranches(result.data.branches);setMetrics(result.data.metrics);
-  },[]);
+  },[userId]);
   useEffect(()=>{void refresh();},[refresh]);
   const clearComposer=()=>{setEditing(null);setCompose(false);setTitle("");setBody("");setTargets([]);
     setPriority("NORMAL");setIsActive(true);setPublished("");setExpiry("");setImageRemove(false);};
@@ -314,7 +317,8 @@ export function AnnouncementView({onChanged}:{onChanged:()=>void}) {
     setSelected(null);setInsight(null);await refresh();onChanged();
   };
   const mark=async(a:Announcement)=>{
-    const r=await acknowledgeAdvancedAnnouncement(a.id);
+    if (!userId) return;
+    const r=await acknowledgeAdvancedAnnouncement(a.id,getClientDeviceInfo(userId));
     if(!r.ok){setError(r.error);return;}
     setUnread(ids=>ids.filter(id=>id!==a.id));setNotice("Duyuru okundu olarak kaydedildi.");onChanged();
   };

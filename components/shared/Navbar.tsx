@@ -25,6 +25,8 @@ import {
   BellRing,
 } from "lucide-react";
 import { useNoticeCenter } from "@/components/providers/NoticeCenterProvider";
+import { registerDeviceLogout } from "@/app/actions/device-tracking";
+import { clearDeviceSession, getClientDeviceInfo } from "@/lib/device-identity";
 
 // VERCEL TİP HATASI VE FORMAT ÇÖZÜMÜ
 const DynamicIcon = ({ name, size = 16, className = "" }: { name?: string | null, size?: number, className?: string }) => {
@@ -115,6 +117,18 @@ export const Navbar = () => {
   }, [userProfile, isLoading]);
 
   const handleLogout = async () => {
+    const id = userProfile?.id;
+    if (id) {
+      try {
+        const deviceInfo = getClientDeviceInfo(id);
+        const tracked = await registerDeviceLogout(deviceInfo);
+        if (!tracked.ok) console.warn("[WMS_DEVICE_LOGOUT]", tracked.error);
+      } catch (error) {
+        console.warn("[WMS_DEVICE_LOGOUT]", error);
+      } finally {
+        clearDeviceSession(id);
+      }
+    }
     await supabase.auth.signOut();
     window.location.href = "/login";
   };
