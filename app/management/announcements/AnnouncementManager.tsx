@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Archive, ArrowUpRight, Bell, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Download, Eye, FileImage, Filter, Megaphone, Pencil, Plus, RefreshCw, Search, Send, Settings, Trash2, Users, X, Zap, Monitor, Smartphone, Tablet, Code2 } from "lucide-react";
+import { Archive, ArrowUpRight, Bell, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Download, Eye, FileImage, Filter, Megaphone, Pencil, Plus, RefreshCw, Search, Send, Settings, Trash2, Users, X, Zap, Code2 } from "lucide-react";
 import { getAdvancedAnnouncements, getAnnouncementInsights, getAttendanceNoticeAutomation, setAttendanceNoticeAutomation, saveManagedAnnouncement, manageAnnouncement, type Announcement, type AnnouncementPriority, type AnnouncementMetric, type Branch } from "@/app/actions/notice-center-advanced";
 
 type Status = "LIVE" | "SCHEDULED" | "EXPIRED" | "ARCHIVED" | "DELETED";
