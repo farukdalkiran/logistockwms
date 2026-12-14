@@ -3,8 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Archive, ArrowUpRight, Bell, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Download, Eye, FileImage, Filter, Megaphone, Pencil, Plus, RefreshCw, Search, Send, Settings, Trash2, Users, X, Zap, Monitor, Smartphone, Tablet, Code2 } from "lucide-react";
 import { getAdvancedAnnouncements, getAnnouncementInsights, getAttendanceNoticeAutomation, setAttendanceNoticeAutomation, saveManagedAnnouncement, manageAnnouncement, type Announcement, type AnnouncementPriority, type AnnouncementMetric, type Branch } from "@/app/actions/notice-center-advanced";
-import { useAuth } from "@/components/providers/AuthProvider";
-import { getClientDeviceInfo } from "@/lib/device-identity";
 
 type Status = "LIVE" | "SCHEDULED" | "EXPIRED" | "ARCHIVED" | "DELETED";
 type Tab = "ALL" | "LIVE" | "SCHEDULED" | "ARCHIVED" | "AUTOMATION";
@@ -68,7 +66,6 @@ function SidePanel({title,subtitle,onClose,children}:{title:string;subtitle:stri
 }
 
 export default function AnnouncementManager(){
-  const { userProfile, isLoading: authLoading } = useAuth();
   const [rows,setRows]=useState<Announcement[]>([]);
   const [branches,setBranches]=useState<Branch[]>([]);
   const [metrics,setMetrics]=useState<Record<string,AnnouncementMetric>>({});
@@ -93,18 +90,16 @@ export default function AnnouncementManager(){
   const requestRef=useRef(0);
   const reportRef=useRef(0);
   const refresh=useCallback(async()=>{
-    if (authLoading || !userProfile?.id) return;
     const request=++requestRef.current;setLoading(true);setError("");
     try {
-      const deviceInfo = getClientDeviceInfo(userProfile.id);
-      const [a,b]=await Promise.all([getAdvancedAnnouncements(deviceInfo),getAttendanceNoticeAutomation()]);
+      const [a,b]=await Promise.all([getAdvancedAnnouncements(),getAttendanceNoticeAutomation()]);
       if(request!==requestRef.current)return;
       if(a.ok){setRows(a.data.announcements);setBranches(a.data.branches);setMetrics(a.data.metrics);setNow(Date.now());setLastSync(new Date().toISOString());}else setError(a.error);
       if(b.ok)setEnabled(b.data);else setError(previous=>previous?previous+" · "+b.error:b.error);
     }catch{if(request===requestRef.current)setError("Veriler yüklenemedi. Yeniden deneyin.");}
     finally{if(request===requestRef.current)setLoading(false);}
-  },[authLoading,userProfile?.id]);
-  useEffect(()=>{if(!authLoading&&userProfile?.id)void refresh();return()=>{requestRef.current++;};},[refresh,authLoading,userProfile?.id]);
+  },[]);
+  useEffect(()=>{void refresh();return()=>{requestRef.current++;};},[refresh]);
   useEffect(()=>{const t=window.setInterval(()=>setNow(Date.now()),60000);return()=>window.clearInterval(t);},[]);
   const image=editor?.image;
   useEffect(()=>{if(!image){setPreviewUrl(null);return;}const url=URL.createObjectURL(image);setPreviewUrl(url);return()=>URL.revokeObjectURL(url);},[image]);
