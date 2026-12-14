@@ -100,6 +100,23 @@ function FeaturedEvent({
         <span className="text-[9px] font-medium text-slate-600">{badge.detail}</span>
       </div>
 
+      {stats && (
+        <div className="relative mt-2 flex flex-wrap gap-1.5">
+          {badge.category !== "cargo" && stats.cargoSessions > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-white/90 bg-white/75 px-2 py-1.5 text-[9px] font-bold text-slate-600">
+              <PackageCheck size={11} className="text-emerald-600"/>
+              {new Intl.NumberFormat("tr-TR").format(stats.cargoPackages)} paket · {stats.cargoSessions} kargo oturumu
+            </span>
+          )}
+          {badge.category !== "attendance" && stats.attendanceEntries > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-white/90 bg-white/75 px-2 py-1.5 text-[9px] font-bold text-slate-600">
+              <Clock3 size={11} className="text-sky-600"/>
+              {stats.attendanceEntries} mesai kaydı · {stats.lateEntries} geç giriş
+            </span>
+          )}
+        </div>
+      )}
+
       <div className="relative mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-white/80 pt-3">
         <div>
           <p className="text-[9px] font-semibold text-slate-500">{date.full}{event.kind === "anniversary" && event.years ? ` · ${event.years}. yıl` : ""}</p>
