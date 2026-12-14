@@ -4,6 +4,8 @@ export type EmployeeCelebrationSource = {
   birthday: string | null;
   birthday_month_day: string | null;
   employment_date: string | null;
+  position_title?: string | null;
+  photo_url?: string | null;
 };
 
 export type EmployeeCelebration = {
@@ -13,7 +15,98 @@ export type EmployeeCelebration = {
   date: string;
   daysUntil: number;
   years?: number;
+  positionTitle: string | null;
+  photoUrl: string | null;
 };
+
+export type EmployeeHighlightStats = {
+  cargoSessions: number;
+  cargoPackages: number;
+  attendanceEntries: number;
+  lateEntries: number;
+};
+
+export type EmployeeFunTitle = {
+  title: string;
+  detail: string;
+  category: "cargo" | "attendance" | "role";
+};
+
+export function getEmployeeFunTitle(
+  positionTitle: string | null | undefined,
+  stats: EmployeeHighlightStats | undefined,
+  isTopCargoContributor = false,
+): EmployeeFunTitle {
+  const title = (positionTitle || "").trim();
+  const cargoSessions = stats?.cargoSessions ?? 0;
+  const cargoPackages = stats?.cargoPackages ?? 0;
+  const attendanceEntries = stats?.attendanceEntries ?? 0;
+  const lateEntries = stats?.lateEntries ?? 0;
+  const lateRate = attendanceEntries ? lateEntries / attendanceEntries : 0;
+
+  if (isTopCargoContributor && cargoPackages > 0) {
+    return {
+      title: "Kargo Üstadı",
+      detail: `${new Intl.NumberFormat("tr-TR").format(cargoPackages)} paket · ${cargoSessions} oturum · son 90 gün`,
+      category: "cargo",
+    };
+  }
+  if (lateEntries >= 5 && attendanceEntries >= 15 && lateRate >= 0.25) {
+    return {
+      title: "Mr. Geç Giriş",
+      detail: `${lateEntries} geç giriş / ${attendanceEntries} mesai kaydı · son 90 gün`,
+      category: "attendance",
+    };
+  }
+  if (attendanceEntries >= 20 && lateEntries === 0) {
+    return {
+      title: "Dakiklik Efsanesi",
+      detail: `${attendanceEntries} mesai kaydı · hiç geç giriş yok · son 90 gün`,
+      category: "attendance",
+    };
+  }
+  if (cargoSessions >= 5) {
+    return {
+      title: "Kargo Rotası Ustası",
+      detail: `${cargoSessions} tamamlanan oturum · ${new Intl.NumberFormat("tr-TR").format(cargoPackages)} paket`,
+      category: "cargo",
+    };
+  }
+
+  const normalized = title.toLocaleLowerCase("tr-TR");
+  if (normalized.includes("developer") || normalized.includes("geliştirici")) {
+    return { title: "Sistemin Mimarı", detail: title || "Developer", category: "role" };
+  }
+  if (normalized.includes("finans") || normalized.includes("muhasebe")) {
+    return { title: "Rakamların Muhafızı", detail: title, category: "role" };
+  }
+  if (normalized.includes("pazarlama")) {
+    return { title: "Marka Büyücüsü", detail: title, category: "role" };
+  }
+  if (normalized.includes("müşteri")) {
+    return { title: "Müşteri Kahramanı", detail: title, category: "role" };
+  }
+  if (normalized.includes("ürün")) {
+    return { title: "Ürün Kaşifi", detail: title, category: "role" };
+  }
+  if (normalized.includes("online")) {
+    return { title: "Dijital Operasyon Komutanı", detail: title, category: "role" };
+  }
+  if (["müdür", "yönetici", "lider", "amir", "şef"].some(word => normalized.includes(word))) {
+    return { title: "Operasyon Kaptanı", detail: title || "Yönetim", category: "role" };
+  }
+  if (normalized.includes("kıdemli") && normalized.includes("depo")) {
+    return { title: "Depo Ustası", detail: title, category: "role" };
+  }
+  if (normalized.includes("depo")) {
+    return { title: "Depo Ninja", detail: title, category: "role" };
+  }
+  return {
+    title: title || "Ekip Oyuncusu",
+    detail: title ? "Görev unvanı" : "LogiStock ekibi",
+    category: "role",
+  };
+}
 
 const DAY_MS = 86_400_000;
 
@@ -72,7 +165,15 @@ export function getUpcomingEmployeeEvents(
     if (birthMonth !== null && birthDay !== null) {
       const next = nextOccurrence(birthMonth, birthDay, current.utc, current.year);
       if (next && next.daysUntil <= daysAhead) {
-        events.push({ employeeId: employee.id, fullName: employee.full_name, kind: "birthday", date: next.date, daysUntil: next.daysUntil });
+        events.push({
+          employeeId: employee.id,
+          fullName: employee.full_name,
+          kind: "birthday",
+          date: next.date,
+          daysUntil: next.daysUntil,
+          positionTitle: employee.position_title || null,
+          photoUrl: employee.photo_url || null,
+        });
       }
     }
     const hired = employee.employment_date && validDate(employee.employment_date);
@@ -82,7 +183,16 @@ export function getUpcomingEmployeeEvents(
         next = nextOccurrence(hired.month, hired.day, current.utc, current.year + 1);
       }
       if (next && next.daysUntil <= daysAhead) {
-        events.push({ employeeId: employee.id, fullName: employee.full_name, kind: "anniversary", date: next.date, daysUntil: next.daysUntil, years: next.year - hired.year });
+        events.push({
+          employeeId: employee.id,
+          fullName: employee.full_name,
+          kind: "anniversary",
+          date: next.date,
+          daysUntil: next.daysUntil,
+          years: next.year - hired.year,
+          positionTitle: employee.position_title || null,
+          photoUrl: employee.photo_url || null,
+        });
       }
     }
   }
