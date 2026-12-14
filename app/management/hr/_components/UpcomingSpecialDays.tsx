@@ -1,8 +1,10 @@
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
 import { Award, Cake, CalendarDays, Clock3, PackageCheck, Sparkles } from "lucide-react";
 import {
   getEmployeeFunTitle,
+  getIstanbulToday,
   type EmployeeCelebration,
   type EmployeeHighlightStats,
 } from "@/lib/hr/upcoming-events";
@@ -23,7 +25,6 @@ function dateTone(kind: EmployeeCelebration["kind"]) {
         accent: "text-rose-700",
         icon: "border-rose-200 bg-rose-100 text-rose-600",
         pill: "border-rose-200 bg-white text-rose-700",
-        soft: "bg-rose-100/70",
         label: "Doğum günü",
       }
     : {
@@ -31,7 +32,6 @@ function dateTone(kind: EmployeeCelebration["kind"]) {
         accent: "text-sky-700",
         icon: "border-sky-200 bg-sky-100 text-sky-600",
         pill: "border-sky-200 bg-white text-sky-700",
-        soft: "bg-sky-100/70",
         label: "İş yıl dönümü",
       };
 }
@@ -67,7 +67,7 @@ function FeaturedEvent({
       <div className="relative flex flex-wrap items-start justify-between gap-3">
         <div>
           <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-[.1em] ${tone.pill}`}>
-            <Icon size={11}/> ${tone.label}
+            <Icon size={11}/> {tone.label}
           </span>
           <p className={`mt-3 text-[9px] font-extrabold uppercase tracking-[.15em] ${tone.accent}`}>
             {event.daysUntil <= 7 ? "Son 7 günlük geri sayım" : "Sıradaki özel gün"}
@@ -156,11 +156,29 @@ export default function UpcomingSpecialDays({
   performance?: Record<string, EmployeeHighlightStats>;
   hasError?: boolean;
 }) {
-  const featured = events.find(event => event.daysUntil <= 7) ?? null;
+  const [today, setToday] = useState<string | null>(null);
+
+  useEffect(() => {
+    const refreshDay = () => setToday(getIstanbulToday());
+    refreshDay();
+    const interval = window.setInterval(refreshDay, 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  const currentEvents = useMemo(() => events
+    .map(event => ({
+      ...event,
+      daysUntil: today
+        ? Math.round((Date.parse(`${event.date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
+        : event.daysUntil,
+    }))
+    .filter(event => event.daysUntil >= 0), [events, today]);
+
+  const featured = currentEvents.find(event => event.daysUntil <= 7) ?? null;
   const topCargoContributor = Object.entries(performance)
     .filter(([, stats]) => stats.cargoPackages > 0)
     .sort((a, b) => b[1].cargoPackages - a[1].cargoPackages)[0]?.[0] ?? null;
-  const secondaryEvents = events.filter(event => event.employeeId !== featured?.employeeId || event.kind !== featured?.kind);
+  const secondaryEvents = currentEvents.filter(event => event.employeeId !== featured?.employeeId || event.kind !== featured?.kind);
   const visibleEvents = secondaryEvents.slice(0, featured ? 4 : 6);
 
   return (
@@ -187,7 +205,7 @@ export default function UpcomingSpecialDays({
         <div className="mt-3 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-4 text-[10px] text-amber-800">
           <CalendarDays size={17}/> Personel takvimi şu an getirilemiyor.
         </div>
-      ) : events.length === 0 ? (
+      ) : currentEvents.length === 0 ? (
         <div className="mt-3 flex items-center gap-3 rounded-xl border border-dashed border-slate-200 bg-white px-4 py-6 text-[10px] text-slate-500">
           <CalendarDays size={18}/> Önümüzdeki 90 gün için kayıtlı özel gün bulunmuyor.
         </div>
@@ -207,9 +225,9 @@ export default function UpcomingSpecialDays({
                 Bu haftanın tek kutlaması. Diğer özel günler yaklaştıkça burada belirecek.
               </div>
             )}
-            {events.length > visibleEvents.length + (featured ? 1 : 0) && (
+            {currentEvents.length > visibleEvents.length + (featured ? 1 : 0) && (
               <p className="pt-1 text-right text-[8px] font-semibold text-slate-400">
-                +{events.length - visibleEvents.length - (featured ? 1 : 0)} diğer özel gün
+                +{currentEvents.length - visibleEvents.length - (featured ? 1 : 0)} diğer özel gün
               </p>
             )}
           </div>
