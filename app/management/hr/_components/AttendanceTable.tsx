@@ -1280,6 +1280,9 @@ export default function AttendanceTable({
                       <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 text-[9px] text-slate-500">
                         <span className="font-semibold text-slate-600">{item.branch_name}</span>
                         <span>{item.device_label}</span>
+                        <span title={`Kalıcı cihaz kimliği: ${item.device_id}`} className="inline-flex items-center rounded border border-slate-200 bg-white px-1 py-0.5 font-mono text-[9px] font-bold text-slate-500">
+                          {item.device_type === "mobile" ? "MOB" : item.device_type === "tablet" ? "TAB" : "PC"}-{item.device_id.slice(0, 6).toUpperCase()}
+                        </span>
                         <span>{item.os_name} · {item.browser_name}</span>
                       </div>
                     </div>
