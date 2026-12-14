@@ -7,6 +7,7 @@ import UpcomingSpecialDays from "@/app/management/hr/_components/UpcomingSpecial
 import {
   getIstanbulToday,
   getUpcomingEmployeeEvents,
+  isLateAttendanceEntry,
   type EmployeeCelebrationSource,
   type EmployeeHighlightStats,
 } from "@/lib/hr/upcoming-events";
@@ -27,18 +28,6 @@ async function fetchAllRows<T>(createQuery: (from: number, to: number) => any): 
     if (page.length < 1_000) return rows;
   }
   return rows;
-}
-
-function istanbulMinutes(value: string) {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Istanbul",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(value));
-  const hour = Number(parts.find(part => part.type === "hour")?.value ?? 0);
-  const minute = Number(parts.find(part => part.type === "minute")?.value ?? 0);
-  return hour * 60 + minute;
 }
 
 export default async function HRManagementPage() {
@@ -117,7 +106,7 @@ export default async function HRManagementPage() {
         if (!value) continue;
         value.attendanceEntries += 1;
         // Match the attendance table's current 08:15 Istanbul late-entry rule.
-        if (istanbulMinutes(row.check_in_time) > 8 * 60 + 15) value.lateEntries += 1;
+        if (isLateAttendanceEntry(row.employee_id, row.check_in_time)) value.lateEntries += 1;
       }
     } catch (statsError) {
       console.error("[HR_SPECIAL_DAY_STATS]", statsError);
