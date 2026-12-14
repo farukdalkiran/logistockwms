@@ -453,7 +453,7 @@ export default function AttendanceTable({
     setBranchSavingDevice(deviceId);
     setDeviceLoginsError(null);
     try {
-      const result = await setDeviceBranchAssignment(deviceId, nextBranchId || null);
+      const result = await setDeviceBranchAssignment(deviceId, nextBranchId || null, deviceDate);
       if (!result.ok) {
         setDeviceLoginsError(result.error);
         return;
