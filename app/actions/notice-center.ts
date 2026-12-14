@@ -3,8 +3,6 @@
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { createClient as createSessionClient } from "@/lib/supabase/server";
 import { randomUUID } from "node:crypto";
-import type { DeviceClientInfo } from "@/lib/device-identity";
-import { ensureDeviceIdentity, persistDeviceEvent } from "@/lib/device-tracking-server";
 
 const CATEGORIES = ["GENERAL", "TECHNICAL", "ORDERS", "STOCK", "ATTENDANCE", "TRANSFER", "CARGO"] as const;
 const STATES = ["OPEN", "IN_PROGRESS", "COMPLETED"] as const;
@@ -75,18 +73,16 @@ function message(error: unknown) {
   return error instanceof Error ? error.message : "İşlem gerçekleştirilemedi.";
 }
 
-export async function getNoticeCenterSnapshot(deviceInfo: DeviceClientInfo): Promise<Result<{
+export async function getNoticeCenterSnapshot(): Promise<Result<{
   developer: boolean;
   announcements: WmsAnnouncement[];
   branches: { id: string; name: string }[];
-  deviceBranchId: string | null;
   unreadIds: string[];
   openTicketCount: number;
 }>> {
   try {
     const ctx = await actor();
-    const device = await ensureDeviceIdentity(ctx.db, ctx.branchId, deviceInfo);
-    const deviceBranchId = device.branchId;
+    const accountBranchId = ctx.branchId;
     const now = new Date().toISOString();
     let query = ctx.db.from("wms_announcements")
       .select("id,title,body,image_url,target_branch_id,target_user_id,target_branch_ids,expires_at,deleted_at,revision,is_active,published_at,created_at")
@@ -101,8 +97,8 @@ export async function getNoticeCenterSnapshot(deviceInfo: DeviceClientInfo): Pro
       : { data: [] as { id: string; name: string }[], error: null };
     if (branchesResult.error) throw new Error("Şubeler alınamadı.");
     const isTargeted = (a: WmsAnnouncement) => a.target_user_id ? a.target_user_id === ctx.id : a.target_branch_ids
-      ? Boolean(deviceBranchId && a.target_branch_ids.includes(deviceBranchId))
-      : (!a.target_branch_id || a.target_branch_id === deviceBranchId);
+      ? Boolean(accountBranchId && a.target_branch_ids.includes(accountBranchId))
+      : (!a.target_branch_id || a.target_branch_id === accountBranchId);
     const visible = ((announcements ?? []) as WmsAnnouncement[]).filter(a =>
       ctx.isDeveloper || (
         !a.deleted_at && a.is_active && Date.parse(a.published_at) <= Date.now() &&
@@ -116,10 +112,9 @@ export async function getNoticeCenterSnapshot(deviceInfo: DeviceClientInfo): Pro
     const ids = current.map(a => a.id);
     const [readResult, ticketsResult] = await Promise.all([
       ids.length
-        ? ctx.db.from("wms_device_events")
-          .select("announcement_id,announcement_revision")
-          .eq("user_id", ctx.id).eq("device_id", device.deviceId)
-          .eq("event_type", "ANNOUNCEMENT_READ").in("announcement_id", ids).limit(10000)
+        ? ctx.db.from("wms_announcement_reads")
+          .select("announcement_id,revision")
+          .eq("user_id", ctx.id).in("announcement_id", ids).limit(10000)
         : Promise.resolve({ data: [], error: null }),
       ctx.isDeveloper
         ? ctx.db.from("wms_support_tickets").select("id", { count: "exact", head: true })
@@ -129,7 +124,7 @@ export async function getNoticeCenterSnapshot(deviceInfo: DeviceClientInfo): Pro
     if (readResult.error || ticketsResult.error) throw new Error("Bildirim sayacı yüklenemedi.");
     const versions = new Map<string, number>();
     for (const row of readResult.data ?? []) {
-      const revision = Number(row.announcement_revision) || 0;
+      const revision = Number(row.revision) || 0;
       versions.set(row.announcement_id, Math.max(versions.get(row.announcement_id) || 0, revision));
     }
     // Personel için yalnızca okunmamış destek yanıtlarının sayısı. Genel yenileme sıklığı değişmez.
@@ -161,7 +156,6 @@ export async function getNoticeCenterSnapshot(deviceInfo: DeviceClientInfo): Pro
           return { ...a, image_url: data?.signedUrl ?? null };
         })),
         branches: (branchesResult.data ?? []) as { id: string; name: string }[],
-        deviceBranchId: device.branchId,
         unreadIds: current.filter(a => versions.get(a.id) !== (a.revision ?? 1)).map(a => a.id),
         openTicketCount: supportIndicator,
       },
@@ -171,11 +165,10 @@ export async function getNoticeCenterSnapshot(deviceInfo: DeviceClientInfo): Pro
   }
 }
 
-export async function acknowledgeWmsAnnouncement(id: string, deviceInfo: DeviceClientInfo): Promise<Result<true>> {
+export async function acknowledgeWmsAnnouncement(id: string): Promise<Result<true>> {
   try {
     if (!isUuid(id)) throw new Error("Geçersiz duyuru.");
     const ctx = await actor();
-    const device = await ensureDeviceIdentity(ctx.db, ctx.branchId, deviceInfo);
     const { data, error } = await ctx.db.from("wms_announcements")
       .select("revision,deleted_at,is_active,published_at,expires_at,target_branch_id,target_branch_ids,target_user_id")
       .eq("id", id).maybeSingle();
@@ -185,14 +178,18 @@ export async function acknowledgeWmsAnnouncement(id: string, deviceInfo: DeviceC
       throw new Error("Duyuru yayında değil.");
     }
     const allowed = data.target_user_id ? data.target_user_id === ctx.id : data.target_branch_ids
-      ? Boolean(device.branchId && data.target_branch_ids.includes(device.branchId))
-      : (!data.target_branch_id || device.branchId === data.target_branch_id);
+      ? Boolean(ctx.branchId && data.target_branch_ids.includes(ctx.branchId))
+      : (!data.target_branch_id || ctx.branchId === data.target_branch_id);
     if (!allowed) throw new Error("Bu duyuru şubenize ait değil.");
-    if (!deviceInfo) throw new Error("Cihaz bilgisi alınamadı. Duyuruyu bu cihazdan tekrar açın.");
-    await persistDeviceEvent({
-      db: ctx.db, userId: ctx.id, branchId: device.branchId, deviceInfo,
-      eventType: "ANNOUNCEMENT_READ", announcementId: id, announcementRevision: data.revision,
-    });
+
+    const { error: saveError } = await ctx.db.from("wms_announcement_reads")
+      .upsert({
+        announcement_id: id,
+        user_id: ctx.id,
+        revision: data.revision ?? 1,
+        read_at: new Date().toISOString(),
+      }, { onConflict: "announcement_id,user_id" });
+    if (saveError) throw new Error("Okunma bilgisi kaydedilemedi.");
     return { ok: true, data: true };
   } catch (error) { return { ok: false, error: message(error) }; }
 }
