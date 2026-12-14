@@ -31,7 +31,7 @@ export async function ensureDeviceIdentity(db: any, branchId: string | null, dev
     os_name: osName,
     last_seen_at: now,
     updated_at: now,
-  }, { onConflict: "device_key" }).select("id,assigned_branch_id").single();
+  }, { onConflict: "device_key" }).select("id,assigned_branch_id,device_code").single();
   if (error || !device?.id) throw new Error("Cihaz kaydı güncellenemedi.");
 
   let assignedBranchId = device.assigned_branch_id as string | null;
@@ -43,7 +43,7 @@ export async function ensureDeviceIdentity(db: any, branchId: string | null, dev
     if (branchError) throw new Error("Cihazın ilk şube eşlemesi yapılamadı.");
     assignedBranchId = updated?.assigned_branch_id || branchId;
   }
-  return { deviceId: device.id as string, branchId: assignedBranchId || branchId };
+  return { deviceId: device.id as string, deviceCode: device.device_code as string, branchId: assignedBranchId || branchId };
 }
 
 export async function persistDeviceEvent(input: DeviceEventInput) {

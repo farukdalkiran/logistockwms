@@ -28,7 +28,8 @@ function getTrtYMD(dateObj: Date): string {
 export async function processAttendanceScan(
   scannedCode: string, 
   actionType: 'IN' | 'OUT',
-  branchId: string | null
+  branchId: string | null,
+  deviceInfo?: import("@/lib/device-identity").DeviceClientInfo
 ) {
   if (!scannedCode || !/^\d{5}$/.test(scannedCode)) {
     return { success: false, message: 'LÜTFEN 5 HANELİ KİMLİK NUMARANIZI GİRİNİZ!' };
@@ -98,10 +99,25 @@ export async function processAttendanceScan(
         };
       }
 
+      // Persist the browser-profile workstation on this exact attendance punch.
+      const scanDevice = deviceInfo
+        ? await (async () => {
+            const [{ createClient: createAdminClient }, { ensureDeviceIdentity }] = await Promise.all([
+              import("@supabase/supabase-js"),
+              import("@/lib/device-tracking-server"),
+            ]);
+            const deviceAdmin = createAdminClient(
+              process.env.NEXT_PUBLIC_SUPABASE_URL!,
+              process.env.SUPABASE_SERVICE_ROLE_KEY!,
+              { auth: { autoRefreshToken: false, persistSession: false } }
+            );
+            return ensureDeviceIdentity(deviceAdmin, activeBranchId, deviceInfo);
+          })()
+        : null;
+
       // A half-day leave may coexist with a real 08:00–12:00 or 13:00–17:00
       // shift. Even a full-day approved leave is not a punched time record.
       // We preserve approved absence rows and allow actual scan events through.
-      
       const { error: insertError } = await supabase
         .from('attendance')
         .insert({
@@ -109,6 +125,8 @@ export async function processAttendanceScan(
           branch_id: activeBranchId,
           check_in_time: actualTime,
           rounded_check_in: roundedTimeIso,
+          check_in_device_id: scanDevice?.deviceId ?? null,
+          check_in_device_code: scanDevice?.deviceCode ?? null,
           status: 'ON_TIME'
         });
 
@@ -152,11 +170,28 @@ export async function processAttendanceScan(
       const breakHours = totalHoursRounded >= 5 ? 1 : 0; // 08:00–13:00 includes 1h lunch; 4h net work
       const netWorkingHours = Math.max(0, totalHoursRounded - breakHours);
 
+      // The exit may be made from a different workstation than the entry.
+      const scanDevice = deviceInfo
+        ? await (async () => {
+            const [{ createClient: createAdminClient }, { ensureDeviceIdentity }] = await Promise.all([
+              import("@supabase/supabase-js"),
+              import("@/lib/device-tracking-server"),
+            ]);
+            const deviceAdmin = createAdminClient(
+              process.env.NEXT_PUBLIC_SUPABASE_URL!,
+              process.env.SUPABASE_SERVICE_ROLE_KEY!,
+              { auth: { autoRefreshToken: false, persistSession: false } }
+            );
+            return ensureDeviceIdentity(deviceAdmin, activeBranchId, deviceInfo);
+          })()
+        : null;
       const { error: updateError } = await supabase
         .from('attendance')
         .update({
           check_out_time: actualTime,
           rounded_check_out: roundedTimeIso,
+          check_out_device_id: scanDevice?.deviceId ?? null,
+          check_out_device_code: scanDevice?.deviceCode ?? null,
           break_hours: breakHours,
           working_hours: parseFloat(netWorkingHours.toFixed(2))
         })

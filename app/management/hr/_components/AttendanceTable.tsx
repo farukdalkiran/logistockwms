@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 
 import { supabase } from "@/lib/supabase";
-import { getDeviceSessionsForDate, setDeviceBranchAssignment, type DeviceSession, type DeviceBranchOption } from "@/app/actions/device-tracking";
+
 import {gapCount,gapDescription,type GapResult} from "@/lib/attendance/monthly-gaps";
 import {loadMonthlyGaps} from "@/lib/attendance/load-monthly-gaps";
 import {monthlyCreditedHours,istanbulDate,type PublicHoliday} from "@/lib/attendance/day-coverage";
@@ -29,8 +29,6 @@ import {
   Wifi,
   SearchX,
   Monitor,
-  Smartphone,
-  Tablet,
 } from "lucide-react";
 
 /* =============================================
@@ -55,6 +53,8 @@ interface AttendanceRecord {
   employee_id: string;
   check_in_time: string | null;
   check_out_time: string | null;
+  check_in_device_code?: string | null;
+  check_out_device_code?: string | null;
   break_hours: number | string | null;
   working_hours: number | string | null;
   status: string | null;
@@ -69,15 +69,18 @@ interface MonthlyRecord {
   status: string | null;
 }
 
-function TrackingDeviceIcon({ type, className = "" }: { type: DeviceSession["device_type"]; className?: string }) {
-  const Icon = type === "mobile" ? Smartphone : type === "tablet" ? Tablet : Monitor;
-  return <Icon size={16} className={className} strokeWidth={2.1} />;
-}
-
-function formatDeviceLoginTime(value: string) {
-  return new Intl.DateTimeFormat("tr-TR", {
-    timeZone: TIMEZONE, dateStyle: "short", timeStyle: "short",
-  }).format(new Date(value));
+function AttendanceDeviceBadge({ code, action }: { code?: string | null; action: "Giriş" | "Çıkış" }) {
+  if (!code) return null;
+  return (
+    <span
+      title={`${action} bu bilgisayardan yapıldı · PC ${code}`}
+      aria-label={`${action} PC ${code}`}
+      className="inline-flex h-[17px] shrink-0 items-center gap-0.5 rounded border border-violet-200 bg-violet-50 px-1 text-[9px] font-extrabold leading-none text-violet-700"
+    >
+      <Monitor size={10} strokeWidth={2.2} />
+      {code}
+    </span>
+  );
 }
 
 type RoleType = "DEVELOPER" | "MANAGER" | "PERSONNEL";
@@ -405,68 +408,12 @@ export default function AttendanceTable({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState<Date | null>(null);
-  const [deviceSessions, setDeviceSessions] = useState<DeviceSession[]>([]);
-  const [deviceBranches, setDeviceBranches] = useState<DeviceBranchOption[]>([]);
-  const [deviceDate, setDeviceDate] = useState("");
-  const [deviceLoginsLoading, setDeviceLoginsLoading] = useState(false);
-  const [deviceLoginsError, setDeviceLoginsError] = useState<string | null>(null);
-  const [branchSavingDevice, setBranchSavingDevice] = useState<string | null>(null);
-
   const requestIdRef = useRef(0);
   // Holidays change rarely; cache per month to avoid extra Supabase calls for
   // every attendance Realtime event. Refresh page to see newly saved holidays.
   const holidayCacheRef=useRef<{month:string;fetchedAt:number;data:PublicHoliday[]} | null>(null);
 
   const canFetch = isDeveloper || (!!branchId && branchId !== "GLOBAL");
-  useEffect(() => {
-    const parts = new Intl.DateTimeFormat("en-CA", {
-      timeZone: TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit",
-    }).format(new Date());
-    setDeviceDate(parts);
-  }, []);
-
-  const fetchDeviceSessions = useCallback(async (selectedDate = deviceDate) => {
-    if (!selectedDate) return;
-    setDeviceLoginsLoading(true);
-    setDeviceLoginsError(null);
-    const requestedBranch = isDeveloper && branchId === "GLOBAL" ? null : branchId;
-    try {
-      const result = await getDeviceSessionsForDate(selectedDate, requestedBranch);
-      if (result.ok) {
-        setDeviceSessions(result.data.sessions);
-        if (result.data.branches.length) setDeviceBranches(result.data.branches);
-      } else {
-        setDeviceLoginsError(result.error);
-      }
-    } catch {
-      setDeviceLoginsError("Cihaz oturumları şu anda alınamıyor.");
-    } finally {
-      setDeviceLoginsLoading(false);
-    }
-  }, [branchId, isDeveloper, deviceDate]);
-
-  useEffect(() => {
-    if (deviceDate) void fetchDeviceSessions(deviceDate);
-  }, [deviceDate, fetchDeviceSessions]);
-
-  const updateDeviceBranch = useCallback(async (deviceId: string, nextBranchId: string) => {
-    setBranchSavingDevice(deviceId);
-    setDeviceLoginsError(null);
-    try {
-      const result = await setDeviceBranchAssignment(deviceId, nextBranchId || null, deviceDate);
-      if (!result.ok) {
-        setDeviceLoginsError(result.error);
-        return;
-      }
-      await fetchDeviceSessions(deviceDate);
-    } catch {
-      setDeviceLoginsError("Cihazın şube eşlemesi kaydedilemedi.");
-    } finally {
-      setBranchSavingDevice(null);
-    }
-  }, [deviceDate, fetchDeviceSessions]);
-
-
   /* ===========================================
      CLOCK
   =========================================== */
@@ -521,6 +468,8 @@ export default function AttendanceTable({
             employee_id,
             check_in_time,
             check_out_time,
+            check_in_device_code,
+            check_out_device_code,
             break_hours,
             working_hours,
             status,
@@ -1157,12 +1106,12 @@ export default function AttendanceTable({
                         {/* CHECK IN */}
 
                         <td className="border-b border-r border-slate-100 px-1 py-2 text-center">
-                          <div className="inline-flex items-center justify-center gap-2">
+                          <div className="inline-flex items-center justify-center gap-1">
                             <EntryIndicator time={record.check_in_time} />
-
                             <span className="text-[12px] font-extrabold text-slate-800 tabular-nums">
                               {formatTime(record.check_in_time)}
                             </span>
+                            <AttendanceDeviceBadge code={record.check_in_device_code} action="Giriş" />
                           </div>
                         </td>
 
@@ -1170,8 +1119,9 @@ export default function AttendanceTable({
 
                         <td className="border-b border-r border-slate-100 px-1 py-2 text-center">
                           {record.check_out_time ? (
-                            <span className="text-[12px] font-bold text-slate-700 tabular-nums">
+                            <span className="inline-flex items-center justify-center gap-1 text-[12px] font-bold text-slate-700 tabular-nums">
                               {formatTime(record.check_out_time)}
+                              <AttendanceDeviceBadge code={record.check_out_device_code} action="Çıkış" />
                             </span>
                           ) : (
                             <span className="text-[12px] font-bold text-slate-300">
@@ -1255,95 +1205,6 @@ export default function AttendanceTable({
         </div>
       </div>
 
-      {/* Daily device sessions show the actual branch snapshot for each login/logout. */}
-      <section className="border-t border-slate-200 bg-white px-3 py-4 sm:px-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-violet-200 bg-violet-50 text-violet-700"><Monitor size={16}/></span>
-            <div>
-              <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[#0F172B]">Cihaz / Şube Oturumları</h3>
-              <p className="text-[10px] text-slate-500">Günlük kullanıcı · şube · bilgisayar · giriş / çıkış</p>
-            </div>
-            <span className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-bold tabular-nums text-slate-600">{deviceSessions.length} oturum</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <input type="date" value={deviceDate} onChange={(event) => setDeviceDate(event.target.value)}
-              className="h-8 rounded-md border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-700 outline-none focus:border-violet-300"/>
-            <button type="button" onClick={() => void fetchDeviceSessions(deviceDate)} disabled={deviceLoginsLoading || !deviceDate}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-[10px] font-bold text-slate-600 hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700 disabled:opacity-50">
-              <RefreshCw size={13} className={deviceLoginsLoading ? "animate-spin" : ""}/> Yenile
-            </button>
-          </div>
-        </div>
-        <div className="mb-3 flex flex-wrap items-center gap-3 text-[9px] font-semibold text-slate-500">
-          <span className="inline-flex items-center gap-1"><Monitor size={12} className="text-slate-500"/> Masaüstü</span>
-          <span className="inline-flex items-center gap-1"><Smartphone size={12} className="text-blue-600"/> Mobil</span>
-          <span className="inline-flex items-center gap-1"><Tablet size={12} className="text-teal-600"/> Tablet</span>
-          <span className="inline-flex items-center gap-1 text-violet-700"><Code2 size={12}/> Developer</span>
-          <span className="ml-auto text-slate-400">{new Set(deviceSessions.map(x => x.user_id)).size} kullanıcı · {new Set(deviceSessions.map(x => x.device_id)).size} cihaz</span>
-        </div>
-        {isDeveloper && <p className="mb-3 rounded border border-violet-100 bg-violet-50/60 px-3 py-2 text-[10px] leading-4 text-violet-800">
-          Ortak hesap kullanılan her bilgisayarı ilk girişinden sonra gerçek şubesiyle eşleştir. Bu eşleme sonraki oturumların şube kaydını belirler; geçmiş kayıtlar değişmez.
-        </p>}
-        {deviceLoginsError && <p role="alert" className="mb-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700">{deviceLoginsError}</p>}
-        {deviceLoginsLoading && deviceSessions.length === 0 ? (
-          <div className="flex items-center gap-2 rounded border border-slate-100 bg-slate-50 px-3 py-5 text-[11px] text-slate-500"><RefreshCw size={14} className="animate-spin"/> Cihaz oturumları yükleniyor...</div>
-        ) : deviceSessions.length === 0 ? (
-          <div className="rounded border border-dashed border-slate-200 bg-slate-50 px-3 py-5 text-center text-[11px] text-slate-500">
-            Seçilen günde cihaz oturumu bulunamadı. Oturumlar giriş yapıldığında burada listelenir.
-          </div>
-        ) : (
-          <div className="max-h-[440px] overflow-y-auto rounded-lg border border-slate-200">
-            <div className="divide-y divide-slate-100">
-              {deviceSessions.map((item) => {
-                const isDeveloperAccount = item.role.toLocaleUpperCase("tr-TR") === "DEVELOPER";
-                const iconTone = item.device_type === "mobile" ? "border-blue-200 bg-blue-50 text-blue-700"
-                  : item.device_type === "tablet" ? "border-teal-200 bg-teal-50 text-teal-700"
-                  : isDeveloperAccount ? "border-violet-200 bg-violet-50 text-violet-700"
-                  : "border-slate-200 bg-slate-50 text-slate-600";
-                const code = `${item.device_type === "mobile" ? "MOB" : item.device_type === "tablet" ? "TAB" : "PC"}-${item.device_id.slice(0, 6).toUpperCase()}`;
-                return (
-                  <div key={item.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5 hover:bg-slate-50">
-                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${iconTone}`}><TrackingDeviceIcon type={item.device_type}/></span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <span className={`truncate text-[11px] font-extrabold ${isDeveloperAccount ? "text-violet-700" : "text-slate-800"}`}>{item.full_name}</span>
-                        {isDeveloperAccount && <span className="inline-flex items-center gap-1 rounded border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[9px] font-bold text-violet-700"><Code2 size={10}/> Developer</span>}
-                        <span className="text-[9px] font-medium text-slate-500">{item.email}</span>
-                      </div>
-                      <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 text-[9px] text-slate-500">
-                        <span className="font-semibold text-slate-700">{item.branch_name}</span>
-                        <span>{item.device_label}</span>
-                        <span title={`Kalıcı cihaz kimliği: ${item.device_id}`} className="inline-flex items-center rounded border border-slate-200 bg-white px-1 py-0.5 font-mono text-[9px] font-bold text-slate-500">{code}</span>
-                        <span>{item.os_name} · {item.browser_name}</span>
-                      </div>
-                      {isDeveloper && <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                        <label className="text-[9px] font-semibold text-slate-500" htmlFor={`device-branch-${item.device_id}`}>Bu bilgisayarın şubesi</label>
-                        <select id={`device-branch-${item.device_id}`} value={item.assigned_branch_id || ""}
-                          disabled={branchSavingDevice === item.device_id}
-                          onChange={(event) => void updateDeviceBranch(item.device_id, event.target.value)}
-                          className="h-7 max-w-[210px] rounded border border-violet-200 bg-white px-2 text-[10px] font-semibold text-slate-700 outline-none focus:border-violet-400 disabled:opacity-50">
-                          <option value="">Şube seç / profil varsayılanı</option>
-                          {deviceBranches.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
-                        </select>
-                        {branchSavingDevice === item.device_id && <span className="text-[9px] text-violet-600">Kaydediliyor…</span>}
-                      </div>}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2 text-right">
-                      <div className="text-[9px] leading-4">
-                        <div className="font-bold text-emerald-700"><LogIn size={11} className="mr-1 inline"/>Giriş {formatDeviceLoginTime(item.login_at)}</div>
-                        <div className={item.logout_at ? "font-bold text-slate-600" : "font-semibold text-amber-700"}>
-                          <LogOut size={11} className="mr-1 inline"/>Çıkış {item.logout_at ? formatDeviceLoginTime(item.logout_at) : "kaydı yok"}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </section>
-    </section>
+          </section>
   );
 }
