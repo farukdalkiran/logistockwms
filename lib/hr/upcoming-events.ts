@@ -24,18 +24,18 @@ export type EmployeeHighlightStats = {
   cargoPackages: number;
   attendanceEntries: number;
   lateEntries: number;
-  transfersCreated: number;
-  transfersCompleted: number;
-  pickerTransfers: number;
-  transferLines: number;
-  sentUnits: number;
-  receivedUnits: number;
-  manualScanCompleted: number;
-  countExports: number;
-  putawayEvents: number;
-  pickingEvents: number;
-  boxUploads: number;
-  boxDeletes: number;
+  transfersCreated?: number;
+  transfersCompleted?: number;
+  pickerTransfers?: number;
+  transferLines?: number;
+  sentUnits?: number;
+  receivedUnits?: number;
+  manualScanCompleted?: number;
+  countExports?: number;
+  putawayEvents?: number;
+  pickingEvents?: number;
+  boxUploads?: number;
+  boxDeletes?: number;
 };
 
 export type EmployeeFunTitle = {
@@ -58,6 +58,10 @@ export function getEmployeeFunTitle(
   const cargoPackages = stats?.cargoPackages ?? 0;
   const attendanceEntries = stats?.attendanceEntries ?? 0;
   const lateEntries = stats?.lateEntries ?? 0;
+  const manualScanCompleted = stats?.manualScanCompleted ?? 0;
+  const countExports = stats?.countExports ?? 0;
+  const putawayEvents = stats?.putawayEvents ?? 0;
+  const pickingEvents = stats?.pickingEvents ?? 0;
   const lateRate = attendanceEntries ? lateEntries / attendanceEntries : 0;
   const number = (value: number) => new Intl.NumberFormat("tr-TR").format(value);
 
@@ -87,17 +91,17 @@ export function getEmployeeFunTitle(
       category: "cargo",
     };
   }
-  if (isTopPutawayContributor && stats && stats.putawayEvents > 0) {
+  if (isTopPutawayContributor && putawayEvents > 0) {
     return {
       title: "Raflama Üstadı",
-      detail: number(stats.putawayEvents) + " raflama · " + number(stats.pickingEvents) + " ürün kaldırma · son 90 gün",
+      detail: number(putawayEvents) + " raflama · " + number(pickingEvents) + " ürün kaldırma · son 90 gün",
       category: "inventory",
     };
   }
-  if (stats && stats.countExports >= 3 && stats.manualScanCompleted >= 3) {
+  if (countExports >= 3 && manualScanCompleted >= 3) {
     return {
       title: "Sayım Operatörü",
-      detail: stats.countExports + " sayım Excel çıktısı · " + stats.manualScanCompleted + " manuel tarama tamamlama · son 90 gün",
+      detail: countExports + " sayım Excel çıktısı · " + manualScanCompleted + " manuel tarama tamamlama · son 90 gün",
       category: "count",
     };
   }
