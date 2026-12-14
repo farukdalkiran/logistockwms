@@ -219,7 +219,6 @@ async function eligibleAnnouncements(ctx: Awaited<ReturnType<typeof actor>>) {
 }
 
 export type AnnouncementMetric = { target: number; seen: number; percent: number };
-export type AnnouncementMetric = { target: number; seen: number; percent: number };
 
 export async function getAdvancedAnnouncements(): Promise<Result<{
   announcements: Announcement[]; branches: Branch[]; developer: boolean; unreadIds: string[];
