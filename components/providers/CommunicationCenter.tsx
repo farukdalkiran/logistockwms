@@ -252,6 +252,7 @@ function SupportView({onChanged}:{onChanged:()=>void}) {
 }
 
 export function AnnouncementView({onChanged}:{onChanged:()=>void}) {
+  const { userId } = useWms();
   const [announcements,setAnnouncements]=useState<Announcement[]>([]);
   const [branches,setBranches]=useState<Branch[]>([]);
   const [developer,setDeveloper]=useState(false);
