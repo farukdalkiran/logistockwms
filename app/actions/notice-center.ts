@@ -3,6 +3,8 @@
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { createClient as createSessionClient } from "@/lib/supabase/server";
 import { randomUUID } from "node:crypto";
+import type { DeviceClientInfo } from "@/lib/device-identity";
+import { persistDeviceEvent } from "@/lib/device-tracking-server";
 
 const CATEGORIES = ["GENERAL", "TECHNICAL", "ORDERS", "STOCK", "ATTENDANCE", "TRANSFER", "CARGO"] as const;
 const STATES = ["OPEN", "IN_PROGRESS", "COMPLETED"] as const;
@@ -159,7 +161,7 @@ export async function getNoticeCenterSnapshot(): Promise<Result<{
   }
 }
 
-export async function acknowledgeWmsAnnouncement(id: string): Promise<Result<true>> {
+export async function acknowledgeWmsAnnouncement(id: string, deviceInfo?: DeviceClientInfo): Promise<Result<true>> {
   try {
     if (!isUuid(id)) throw new Error("Geçersiz duyuru.");
     const ctx = await actor();
@@ -179,6 +181,17 @@ export async function acknowledgeWmsAnnouncement(id: string): Promise<Result<tru
       .upsert({ announcement_id: id, user_id: ctx.id, revision: data.revision, read_at: new Date().toISOString() },
         { onConflict: "announcement_id,user_id" });
     if (saveError) throw new Error("Okundu bilgisi kaydedilemedi.");
+    if (deviceInfo) {
+      try {
+        await persistDeviceEvent({
+          db: ctx.db, userId: ctx.id, branchId: ctx.branchId, deviceInfo,
+          eventType: "ANNOUNCEMENT_READ", announcementId: id, announcementRevision: data.revision,
+        });
+      } catch (deviceError) {
+        // Keep the existing acknowledgement reliable even if optional telemetry is unavailable.
+        console.error("[WMS_ANNOUNCEMENT_DEVICE_READ]", deviceError);
+      }
+    }
     return { ok: true, data: true };
   } catch (error) { return { ok: false, error: message(error) }; }
 }

@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useWms } from "@/components/providers/WmsSessionProvider";
 import CommunicationCenter from "@/components/providers/CommunicationCenter";
 import { acknowledgeWmsAnnouncement, getNoticeCenterSnapshot, type WmsAnnouncement } from "@/app/actions/notice-center";
+import { registerDeviceLogin } from "@/app/actions/device-tracking";
+import { getClientDeviceInfo } from "@/lib/device-identity";
 
 type NoticeCtx = { isDeveloper: boolean; ticketCount: number; unreadCount: number; openSupport: () => void; openAnnouncements: () => void; };
 const Context = createContext<NoticeCtx | null>(null);
@@ -31,11 +33,42 @@ export function NoticeCenterProvider({ children }: { children: ReactNode }) {
   const lastFetch = useRef(0);
   const running = useRef(false);
   const account = useRef(userId);
+  const loginMarker = useRef<string | null>(null);
   const seen = useRef(new Set<string>());
   const audio = useRef<AudioContext|null>(null);
   const pendingSound = useRef(false);
   const soundRef = useRef(true);
   account.current = userId;
+
+  // Persist one login event per account + browser installation + tab session.
+  // The browser ID is first-party localStorage data, not a hardware fingerprint.
+  useEffect(() => {
+    if (!userId) {
+      if (loginMarker.current) {
+        try { sessionStorage.removeItem(loginMarker.current); } catch {}
+        loginMarker.current = null;
+      }
+      return;
+    }
+    let cancelled = false;
+    try {
+      const info = getClientDeviceInfo();
+      const marker = `wms:device-login:${userId}:${info.deviceKey}`;
+      loginMarker.current = marker;
+      if (sessionStorage.getItem(marker) === "1") return;
+      void registerDeviceLogin(info).then((result) => {
+        if (cancelled) return;
+        if (result.ok) {
+          try { sessionStorage.setItem(marker, "1"); } catch {}
+        } else {
+          console.warn("[WMS_DEVICE_LOGIN]", result.error);
+        }
+      });
+    } catch (error) {
+      console.warn("[WMS_DEVICE_LOGIN]", error);
+    }
+    return () => { cancelled = true; };
+  }, [userId]);
 
   const chime = useCallback(() => {
     if (!soundRef.current) return;
@@ -98,8 +131,16 @@ export function NoticeCenterProvider({ children }: { children: ReactNode }) {
   const mark=async()=>{
     if(!popup)return;
     const id=popup.id;
-    if(unreadIds.includes(id)){const r=await acknowledgeWmsAnnouncement(id);if(!r.ok){setError(r.error);return;}setUnreadIds(old=>old.filter(x=>x!==id));}
-    setPopup(null);
+    const wasUnread=unreadIds.includes(id);
+    try {
+      const deviceInfo=getClientDeviceInfo();
+      const r=await acknowledgeWmsAnnouncement(id,deviceInfo);
+      if(!r.ok){setError(r.error);return;}
+      if(wasUnread)setUnreadIds(old=>old.filter(x=>x!==id));
+      setPopup(null);
+    } catch {
+      setError("Okunma ve cihaz bilgisi kaydedilemedi.");
+    }
   };
   const count=announcements.filter(a=>unreadIds.includes(a.id)).length;
   useEffect(()=>{if(!open&&!popup)return;const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){if(popup)setPopup(null);else setOpen(false);}};window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key);},[open,popup]);

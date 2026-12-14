@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 
 import { supabase } from "@/lib/supabase";
+import { getRecentDeviceLogins, type DeviceLogin } from "@/app/actions/device-tracking";
 import {gapCount,gapDescription,type GapResult} from "@/lib/attendance/monthly-gaps";
 import {loadMonthlyGaps} from "@/lib/attendance/load-monthly-gaps";
 import {monthlyCreditedHours,istanbulDate,type PublicHoliday} from "@/lib/attendance/day-coverage";
@@ -27,6 +28,9 @@ import {
   CircleAlert,
   Wifi,
   SearchX,
+  Monitor,
+  Smartphone,
+  Tablet,
 } from "lucide-react";
 
 /* =============================================
@@ -63,6 +67,17 @@ interface MonthlyRecord {
   check_in_time: string | null;
   check_out_time: string | null;
   status: string | null;
+}
+
+function TrackingDeviceIcon({ type, className = "" }: { type: DeviceLogin["device_type"]; className?: string }) {
+  const Icon = type === "mobile" ? Smartphone : type === "tablet" ? Tablet : Monitor;
+  return <Icon size={16} className={className} strokeWidth={2.1} />;
+}
+
+function formatDeviceLoginTime(value: string) {
+  return new Intl.DateTimeFormat("tr-TR", {
+    timeZone: TIMEZONE, dateStyle: "short", timeStyle: "short",
+  }).format(new Date(value));
 }
 
 type RoleType = "DEVELOPER" | "MANAGER" | "PERSONNEL";
@@ -390,6 +405,9 @@ export default function AttendanceTable({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState<Date | null>(null);
+  const [deviceLogins, setDeviceLogins] = useState<DeviceLogin[]>([]);
+  const [deviceLoginsLoading, setDeviceLoginsLoading] = useState(false);
+  const [deviceLoginsError, setDeviceLoginsError] = useState<string | null>(null);
 
   const requestIdRef = useRef(0);
   // Holidays change rarely; cache per month to avoid extra Supabase calls for
@@ -397,6 +415,28 @@ export default function AttendanceTable({
   const holidayCacheRef=useRef<{month:string;fetchedAt:number;data:PublicHoliday[]} | null>(null);
 
   const canFetch = isDeveloper || (!!branchId && branchId !== "GLOBAL");
+  const fetchDeviceLogins = useCallback(async () => {
+    setDeviceLoginsLoading(true);
+    setDeviceLoginsError(null);
+    const requestedBranch = isDeveloper && branchId === "GLOBAL" ? null : branchId;
+    try {
+      const result = await getRecentDeviceLogins(requestedBranch);
+      if (result.ok) {
+        setDeviceLogins(result.data);
+      } else {
+        setDeviceLoginsError(result.error);
+      }
+    } catch {
+      setDeviceLoginsError("Cihaz oturumları şu anda alınamıyor.");
+    } finally {
+      setDeviceLoginsLoading(false);
+    }
+  }, [branchId, isDeveloper]);
+
+  useEffect(() => {
+    void fetchDeviceLogins();
+  }, [fetchDeviceLogins]);
+
 
   /* ===========================================
      CLOCK
@@ -1173,28 +1213,84 @@ export default function AttendanceTable({
           <span className="flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500">
             <UsersRound size={12} />
           </span>
-
           <span className="text-[10px] font-semibold text-slate-500">
             Toplam{" "}
-            <strong className="font-extrabold text-[#0F172B]">
-              {records.length}
-            </strong>{" "}
+            <strong className="font-extrabold text-[#0F172B]">{records.length}</strong>{" "}
             kayıt görüntüleniyor
           </span>
         </div>
-
         <div className="flex items-center gap-2">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-
-          <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500">
-            Otomatik Veri Takibi
-          </span>
-
-          <span className="hidden text-[9px] font-semibold text-slate-400 sm:inline">
-            • Türkiye Saati (UTC+3)
-          </span>
+          <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Otomatik Veri Takibi</span>
+          <span className="hidden text-[9px] font-semibold text-slate-400 sm:inline">• Türkiye Saati (UTC+3)</span>
         </div>
       </div>
+
+      {/* Account-based device sessions also include shared accounts without an employee_id. */}
+      <section className="border-t border-slate-200 bg-white px-3 py-4 sm:px-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-violet-200 bg-violet-50 text-violet-700">
+              <Monitor size={16}/>
+            </span>
+            <div>
+              <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[#0F172B]">Cihaz Oturumları</h3>
+              <p className="text-[10px] text-slate-500">Hesap · Şube · Tarayıcı / cihaz · Son giriş</p>
+            </div>
+            <span className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-bold tabular-nums text-slate-600">{deviceLogins.length}</span>
+          </div>
+          <button type="button" onClick={() => void fetchDeviceLogins()} disabled={deviceLoginsLoading}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-[10px] font-bold text-slate-600 hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700 disabled:opacity-50">
+            <RefreshCw size={13} className={deviceLoginsLoading ? "animate-spin" : ""}/> Yenile
+          </button>
+        </div>
+        <div className="mb-3 flex flex-wrap items-center gap-3 text-[9px] font-semibold text-slate-500">
+          <span className="inline-flex items-center gap-1"><Monitor size={12} className="text-slate-500"/> Masaüstü</span>
+          <span className="inline-flex items-center gap-1"><Smartphone size={12} className="text-blue-600"/> Mobil</span>
+          <span className="inline-flex items-center gap-1"><Tablet size={12} className="text-teal-600"/> Tablet</span>
+          <span className="inline-flex items-center gap-1 text-violet-700"><Code2 size={12}/> Developer</span>
+        </div>
+        {deviceLoginsError && <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700">{deviceLoginsError}</p>}
+        {deviceLoginsLoading && deviceLogins.length === 0 ? (
+          <div className="flex items-center gap-2 rounded border border-slate-100 bg-slate-50 px-3 py-5 text-[11px] text-slate-500"><RefreshCw size={14} className="animate-spin"/> Cihaz oturumları yükleniyor...</div>
+        ) : deviceLogins.length === 0 ? (
+          <div className="rounded border border-dashed border-slate-200 bg-slate-50 px-3 py-5 text-center text-[11px] text-slate-500">
+            Henüz cihaz giriş geçmişi yok. Yeni oturumlar bu listede görünecek.
+          </div>
+        ) : (
+          <div className="max-h-[390px] overflow-y-auto rounded-lg border border-slate-200">
+            <div className="divide-y divide-slate-100">
+              {deviceLogins.map((item) => {
+                const isDeveloperAccount = item.role.toLocaleUpperCase("tr-TR") === "DEVELOPER";
+                const iconTone = item.device_type === "mobile" ? "border-blue-200 bg-blue-50 text-blue-700"
+                  : item.device_type === "tablet" ? "border-teal-200 bg-teal-50 text-teal-700"
+                  : isDeveloperAccount ? "border-violet-200 bg-violet-50 text-violet-700"
+                  : "border-slate-200 bg-slate-50 text-slate-600";
+                return (
+                  <div key={item.id} className="flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50">
+                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${iconTone}`}>
+                      <TrackingDeviceIcon type={item.device_type}/>
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className={`truncate text-[11px] font-extrabold ${isDeveloperAccount ? "text-violet-700" : "text-slate-800"}`}>{item.full_name}</span>
+                        {isDeveloperAccount && <span className="inline-flex items-center gap-1 rounded border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[9px] font-bold text-violet-700"><Code2 size={10}/> Developer</span>}
+                        <span className="text-[9px] font-medium text-slate-500">{item.email}</span>
+                      </div>
+                      <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 text-[9px] text-slate-500">
+                        <span className="font-semibold text-slate-600">{item.branch_name}</span>
+                        <span>{item.device_label}</span>
+                        <span>{item.os_name} · {item.browser_name}</span>
+                      </div>
+                    </div>
+                    <time className="shrink-0 text-right text-[10px] font-semibold tabular-nums text-slate-600">{formatDeviceLoginTime(item.last_login_at)}</time>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </section>
     </section>
   );
 }

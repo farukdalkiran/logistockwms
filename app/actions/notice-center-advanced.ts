@@ -27,7 +27,14 @@ export type Announcement = {
 };
 export type Contact = { id: string; name: string; branch_id: string | null; role: string };
 export type Branch = { id: string; name: string };
-export type ReadPerson = { id: string; name: string; branch: string; read_at: string | null };
+export type DeviceRead = {
+  device_id: string; device_type: "desktop" | "mobile" | "tablet" | "unknown";
+  device_label: string; browser_name: string; os_name: string; read_at: string;
+};
+export type ReadPerson = {
+  id: string; name: string; email: string | null; role: string;
+  branch: string; read_at: string | null; devices: DeviceRead[];
+};
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const errorMessage = (e: unknown) => e instanceof Error ? e.message : "İşlem başarısız.";
@@ -302,21 +309,52 @@ export async function getAnnouncementInsights(id: string): Promise<Result<{
     const { data: a, error: announceError } = await ctx.db.from("wms_announcements").select("*").eq("id", id).maybeSingle();
     if (announceError || !a) throw new Error("Duyuru bulunamadı.");
     const announcement = a as Announcement;
-    const [profilesResult, branchesResult, readsResult] = await Promise.all([
-      ctx.db.from("profiles").select("id,full_name,branch_id").limit(2500),
+    const [profilesResult, branchesResult, readsResult, deviceEventsResult] = await Promise.all([
+      ctx.db.from("profiles").select("id,full_name,email,role,branch_id").limit(2500),
       ctx.db.from("branches").select("id,name").limit(200),
       ctx.db.from("wms_announcement_reads").select("user_id,read_at,revision")
         .eq("announcement_id", id).limit(2500),
+      ctx.db.from("wms_device_events").select("user_id,device_id,created_at")
+        .eq("event_type", "ANNOUNCEMENT_READ").eq("announcement_id", id)
+        .eq("announcement_revision", announcement.revision).order("created_at", { ascending: false }).limit(10000),
     ]);
-    if (profilesResult.error || branchesResult.error || readsResult.error) throw new Error("Okunma raporu yüklenemedi.");
+    if (profilesResult.error || branchesResult.error || readsResult.error || deviceEventsResult.error) throw new Error("Okunma raporu yüklenemedi.");
+    const deviceIds = [...new Set((deviceEventsResult.data || []).map((event: any) => event.device_id))];
+    const devicesResult = deviceIds.length
+      ? await ctx.db.from("wms_devices").select("id,device_type,device_label,browser_name,os_name").in("id", deviceIds).limit(10000)
+      : { data: [], error: null };
+    if (devicesResult.error) throw new Error("Okunan duyuruların cihaz detayları alınamadı.");
     const branches = new Map((branchesResult.data || []).map(b => [b.id, b.name]));
     const readMap = new Map((readsResult.data || [])
       .filter(r => r.revision === announcement.revision)
       .map(r => [r.user_id, r.read_at]));
+    const deviceMap = new Map((devicesResult.data || []).map((device: any) => [device.id, device]));
+    const readsByUser = new Map<string, Map<string, DeviceRead>>();
+    for (const event of (deviceEventsResult.data || [])) {
+      let accountDevices = readsByUser.get(event.user_id);
+      if (!accountDevices) { accountDevices = new Map(); readsByUser.set(event.user_id, accountDevices); }
+      const existing = accountDevices.get(event.device_id);
+      if (!existing || Date.parse(event.created_at) > Date.parse(existing.read_at)) {
+        const device: any = deviceMap.get(event.device_id);
+        if (device) accountDevices.set(event.device_id, {
+          device_id: event.device_id,
+          device_type: device.device_type || "unknown",
+          device_label: device.device_label || "Bilinmeyen cihaz",
+          browser_name: device.browser_name || "Bilinmiyor",
+          os_name: device.os_name || "Bilinmiyor",
+          read_at: event.created_at,
+        });
+      }
+    }
     const people: ReadPerson[] = (profilesResult.data || [])
       .filter(p => isTargeted(announcement, p.branch_id, p.id))
-      .map(p => ({ id: p.id, name: p.full_name || "İsimsiz kullanıcı",
-        branch: branches.get(p.branch_id || "") || "Merkez / Global", read_at: readMap.get(p.id) || null }));
+      .map(p => ({
+        id: p.id, name: p.full_name || p.email || "İsimsiz kullanıcı",
+        email: p.email || null, role: p.role || "",
+        branch: branches.get(p.branch_id || "") || "Merkez / Global",
+        read_at: readMap.get(p.id) || null,
+        devices: [...(readsByUser.get(p.id)?.values() || [])].sort((x,y) => Date.parse(y.read_at)-Date.parse(x.read_at)),
+      }));
     const seen = people.filter(p => p.read_at);
     const unread = people.filter(p => !p.read_at);
     const by = new Map<string, { name: string; total: number; seen: number }>();
