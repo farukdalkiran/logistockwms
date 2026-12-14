@@ -29,6 +29,7 @@ import {
   Wifi,
   SearchX,
   Monitor,
+  X,
 } from "lucide-react";
 
 /* =============================================
@@ -71,16 +72,23 @@ interface MonthlyRecord {
 
 function AttendanceDeviceBadge({ code, action }: { code?: string | null; action: "Giriş" | "Çıkış" }) {
   if (!code) return null;
+  const workstation = code === "A" ? "Maltepe" : code === "B" ? "Anatolium" : `PC ${code}`;
   return (
     <span
-      title={`${action} bu bilgisayardan yapıldı · PC ${code}`}
-      aria-label={`${action} PC ${code}`}
-      className="inline-flex h-[17px] shrink-0 items-center gap-0.5 rounded border border-violet-200 bg-violet-50 px-1 text-[9px] font-extrabold leading-none text-violet-700"
+      title={`${action} ${workstation} bilgisayarından yapıldı`}
+      aria-label={`${action} ${workstation}`}
+      className="inline-flex h-[15px] max-w-full shrink-0 items-center gap-0.5 rounded border border-violet-200 bg-violet-50 px-1 text-[8px] font-extrabold leading-none text-violet-700"
     >
-      <Monitor size={10} strokeWidth={2.2} />
-      {code}
+      <Monitor size={9} strokeWidth={2.2} />
+      <span className="truncate">{workstation}</span>
     </span>
   );
+}
+
+function formatGapDate(value: string) {
+  return new Intl.DateTimeFormat("tr-TR", {
+    day: "numeric", month: "long", timeZone: "UTC",
+  }).format(new Date(`${value}T12:00:00Z`));
 }
 
 type RoleType = "DEVELOPER" | "MANAGER" | "PERSONNEL";
@@ -402,6 +410,7 @@ export default function AttendanceTable({
 
   const [monthlyLates, setMonthlyLates] = useState<Record<string, number>>({});
   const [monthlyGaps,setMonthlyGaps]=useState<Record<string,GapResult>>({});
+  const [selectedGap, setSelectedGap] = useState<{ name: string; gaps: GapResult } | null>(null);
 
   const [holidays,setHolidays]=useState<PublicHoliday[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1106,11 +1115,13 @@ export default function AttendanceTable({
                         {/* CHECK IN */}
 
                         <td className="border-b border-r border-slate-100 px-1 py-2 text-center">
-                          <div className="inline-flex items-center justify-center gap-1">
-                            <EntryIndicator time={record.check_in_time} />
-                            <span className="text-[12px] font-extrabold text-slate-800 tabular-nums">
-                              {formatTime(record.check_in_time)}
-                            </span>
+                          <div className="inline-flex min-w-0 flex-col items-center justify-center gap-0.5">
+                            <div className="inline-flex items-center justify-center gap-1">
+                              <EntryIndicator time={record.check_in_time} />
+                              <span className="text-[12px] font-extrabold text-slate-800 tabular-nums">
+                                {formatTime(record.check_in_time)}
+                              </span>
+                            </div>
                             <AttendanceDeviceBadge code={record.check_in_device_code} action="Giriş" />
                           </div>
                         </td>
@@ -1119,8 +1130,8 @@ export default function AttendanceTable({
 
                         <td className="border-b border-r border-slate-100 px-1 py-2 text-center">
                           {record.check_out_time ? (
-                            <span className="inline-flex items-center justify-center gap-1 text-[12px] font-bold text-slate-700 tabular-nums">
-                              {formatTime(record.check_out_time)}
+                            <span className="inline-flex min-w-0 flex-col items-center justify-center gap-0.5">
+                              <span className="text-[12px] font-bold text-slate-700 tabular-nums">{formatTime(record.check_out_time)}</span>
                               <AttendanceDeviceBadge code={record.check_out_device_code} action="Çıkış" />
                             </span>
                           ) : (
@@ -1168,7 +1179,18 @@ export default function AttendanceTable({
                     </td>
 
                     <td className="border-b border-r border-slate-100 px-0.5 py-1 text-center">
-                      {gaps ? <span tabIndex={0} title={gapDescription(gaps)||"Eksik kayıt yok"} aria-label={gapDescription(gaps)||"Eksik kayıt yok"} className={`inline-flex min-w-5 justify-center rounded border px-1 py-0.5 text-[10px] font-bold tabular-nums ${gapCount(gaps)?"border-red-200 bg-red-50 text-red-700":"border-slate-200 bg-slate-50 text-slate-400"}`}>{gapCount(gaps)}</span> : <span title="Kapsam dışı veya veri alınamadı" className="text-[10px] text-slate-400">—</span>}
+                      {gaps ? (
+                        <button
+                          type="button"
+                          disabled={!gapCount(gaps)}
+                          onClick={() => setSelectedGap({ name: record.employees?.full_name || "Bilinmeyen personel", gaps })}
+                          title={gapCount(gaps) ? "Eksik gün ve çıkış detaylarını görüntüle" : "Eksik kayıt yok"}
+                          aria-label={`${record.employees?.full_name || "Personel"} · ${gapCount(gaps)} eksik kayıt ayrıntısı`}
+                          className={`inline-flex min-w-5 justify-center rounded border px-1 py-0.5 text-[10px] font-bold tabular-nums transition-all ${gapCount(gaps) ? "cursor-pointer border-red-200 bg-red-50 text-red-700 hover:-translate-y-0.5 hover:border-red-300 hover:bg-red-100 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-red-200" : "cursor-default border-slate-200 bg-slate-50 text-slate-400"}`}
+                        >
+                          {gapCount(gaps)}
+                        </button>
+                      ) : <span title="Kapsam dışı veya veri alınamadı" className="text-[10px] text-slate-400">—</span>}
                     </td>
                     {/* STATUS */}
 
@@ -1186,6 +1208,59 @@ export default function AttendanceTable({
       {/* =====================================
           FOOTER
       ===================================== */}
+
+      {selectedGap && (
+        <div
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px]"
+          onClick={() => setSelectedGap(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="attendance-gap-title"
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-[340px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-150"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 bg-slate-50 px-4 py-3">
+              <div className="min-w-0">
+                <div className="text-[9px] font-extrabold uppercase tracking-wider text-red-600">Aylık devam kontrolü</div>
+                <h3 id="attendance-gap-title" className="mt-0.5 truncate text-[13px] font-extrabold text-slate-900">{selectedGap.name}</h3>
+                <p className="mt-0.5 text-[10px] text-slate-500">{gapCount(selectedGap.gaps)} eksik kayıt bulundu</p>
+              </div>
+              <button type="button" onClick={() => setSelectedGap(null)} aria-label="Pencereyi kapat" className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition hover:border-slate-300 hover:bg-slate-100">
+                <X size={14}/>
+              </button>
+            </div>
+            <div className="space-y-3 p-4">
+              <div className="rounded-lg border border-red-100 bg-red-50/70 p-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[10px] font-extrabold text-red-800">Eksik giriş günleri</span>
+                  <span className="rounded-full bg-white px-2 py-0.5 text-[9px] font-black text-red-700">{selectedGap.gaps.missingDays.length}</span>
+                </div>
+                {selectedGap.gaps.missingDays.length ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedGap.gaps.missingDays.map(day => <span key={day} className="rounded-md border border-red-100 bg-white px-2 py-1 text-[9px] font-bold text-red-700">{formatGapDate(day)}</span>)}
+                  </div>
+                ) : <p className="text-[9px] text-slate-500">Eksik giriş günü yok.</p>}
+              </div>
+              <div className="rounded-lg border border-amber-100 bg-amber-50/70 p-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[10px] font-extrabold text-amber-800">Eksik çıkış günleri</span>
+                  <span className="rounded-full bg-white px-2 py-0.5 text-[9px] font-black text-amber-700">{selectedGap.gaps.missingExits.length}</span>
+                </div>
+                {selectedGap.gaps.missingExits.length ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedGap.gaps.missingExits.map(day => <span key={day} className="rounded-md border border-amber-100 bg-white px-2 py-1 text-[9px] font-bold text-amber-800">{formatGapDate(day)}</span>)}
+                  </div>
+                ) : <p className="text-[9px] text-slate-500">Eksik çıkış günü yok.</p>}
+              </div>
+            </div>
+            <div className="flex justify-end border-t border-slate-100 px-4 py-3">
+              <button type="button" onClick={() => setSelectedGap(null)} className="rounded-lg bg-[#0B1120] px-3.5 py-2 text-[10px] font-bold text-white transition hover:bg-slate-700">Kapat</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-[#f8fafc] px-4 py-3 sm:px-6">
         <div className="flex items-center gap-2">
