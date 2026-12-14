@@ -72,7 +72,7 @@ export async function registerDeviceLogout(deviceInfo: DeviceClientInfo): Promis
   } catch (error) { return { ok: false, error: errorMessage(error) }; }
 }
 
-export async function setDeviceBranchAssignment(deviceId: string, branchId: string | null): Promise<Result<true>> {
+export async function setDeviceBranchAssignment(deviceId: string, branchId: string | null, forDate?: string): Promise<Result<true>> {
   try {
     const ctx = await actor();
     if (!ctx.developer) throw new Error("Cihaz şubesi yalnızca Developer tarafından değiştirilebilir.");
@@ -86,6 +86,23 @@ export async function setDeviceBranchAssignment(deviceId: string, branchId: stri
       .update({ assigned_branch_id: branchId, updated_at: new Date().toISOString() })
       .eq("id", deviceId).select("id").maybeSingle();
     if (error || !data) throw new Error("Cihaz şube eşlemesi güncellenemedi.");
+    // A manual branch assignment also corrects this selected day's events for the workstation.
+    // Older dates are left untouched so historical branch snapshots remain auditable.
+    if (branchId && forDate) {
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(forDate)) throw new Error("Tarih biçimi geçersiz.");
+      const [year, month, day] = forDate.split("-").map(Number);
+      const dateCheck = new Date(Date.UTC(year, month - 1, day));
+      if (dateCheck.getUTCFullYear() !== year || dateCheck.getUTCMonth() + 1 !== month || dateCheck.getUTCDate() !== day) {
+        throw new Error("Tarih geçersiz.");
+      }
+      const start = new Date(forDate + "T00:00:00+03:00");
+      const finish = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+      const { error: eventsError } = await ctx.db.from("wms_device_events")
+        .update({ branch_id: branchId })
+        .eq("device_id", deviceId)
+        .gte("created_at", start.toISOString()).lt("created_at", finish.toISOString());
+      if (eventsError) throw new Error("Cihazın seçilen güne ait şube kayıtları düzeltilemedi.");
+    }
     return { ok: true, data: true };
   } catch (error) { return { ok: false, error: errorMessage(error) }; }
 }
@@ -94,8 +111,12 @@ export async function getDeviceSessionsForDate(date: string, requestedBranchId: 
   try {
     const ctx = await actor();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Tarih biçimi geçersiz.");
+    const [year, month, day] = date.split("-").map(Number);
+    const dateCheck = new Date(Date.UTC(year, month - 1, day));
+    if (dateCheck.getUTCFullYear() !== year || dateCheck.getUTCMonth() + 1 !== month || dateCheck.getUTCDate() !== day) {
+      throw new Error("Tarih geçersiz.");
+    }
     const dayStartDate = new Date(date + "T00:00:00+03:00");
-    if (Number.isNaN(dayStartDate.getTime()) || dayStartDate.toISOString().slice(0, 10) === "NaN") throw new Error("Tarih geçersiz.");
     const dayEndDate = new Date(dayStartDate.getTime() + 24 * 60 * 60 * 1000);
     const dayStart = dayStartDate.toISOString();
     const dayEnd = dayEndDate.toISOString();
