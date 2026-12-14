@@ -419,13 +419,18 @@ export default function AttendanceTable({
     setDeviceLoginsLoading(true);
     setDeviceLoginsError(null);
     const requestedBranch = isDeveloper && branchId === "GLOBAL" ? null : branchId;
-    const result = await getRecentDeviceLogins(requestedBranch);
-    if (result.ok) {
-      setDeviceLogins(result.data);
-    } else {
-      setDeviceLoginsError(result.error);
+    try {
+      const result = await getRecentDeviceLogins(requestedBranch);
+      if (result.ok) {
+        setDeviceLogins(result.data);
+      } else {
+        setDeviceLoginsError(result.error);
+      }
+    } catch {
+      setDeviceLoginsError("Cihaz oturumları şu anda alınamıyor.");
+    } finally {
+      setDeviceLoginsLoading(false);
     }
-    setDeviceLoginsLoading(false);
   }, [branchId, isDeveloper]);
 
   useEffect(() => {

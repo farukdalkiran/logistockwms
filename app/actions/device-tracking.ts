@@ -89,16 +89,11 @@ export async function getRecentDeviceLogins(requestedBranchId: string | null = n
       .eq("event_type", "LOGIN")
       .order("created_at", { ascending: false })
       .limit(1200);
-    eventsQuery = branchFilter
-      ? eventsQuery.eq("branch_id", branchFilter)
-      : eventsQuery.is("branch_id", "null").limit(1200);
-    // Developers may see every branch when no branch filter is selected.
-    if (ctx.developer && !requestedBranchId) {
-      eventsQuery = ctx.db.from("wms_device_events")
-        .select("user_id,device_id,branch_id,created_at")
-        .eq("event_type", "LOGIN")
-        .order("created_at", { ascending: false })
-        .limit(1200);
+    if (branchFilter) {
+      eventsQuery = eventsQuery.eq("branch_id", branchFilter);
+    } else if (!ctx.developer) {
+      // A non-developer can never query an unscoped event stream.
+      eventsQuery = eventsQuery.is("branch_id", "null");
     }
 
     const { data: rawEvents, error: eventsError } = await eventsQuery;

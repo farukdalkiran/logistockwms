@@ -309,7 +309,7 @@ export async function getAnnouncementInsights(id: string): Promise<Result<{
     const { data: a, error: announceError } = await ctx.db.from("wms_announcements").select("*").eq("id", id).maybeSingle();
     if (announceError || !a) throw new Error("Duyuru bulunamadı.");
     const announcement = a as Announcement;
-    const [profilesResult, branchesResult, readsResult] = await Promise.all([
+    const [profilesResult, branchesResult, readsResult, deviceEventsResult] = await Promise.all([
       ctx.db.from("profiles").select("id,full_name,email,role,branch_id").limit(2500),
       ctx.db.from("branches").select("id,name").limit(200),
       ctx.db.from("wms_announcement_reads").select("user_id,read_at,revision")
