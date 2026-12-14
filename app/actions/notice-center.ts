@@ -79,6 +79,7 @@ export async function getNoticeCenterSnapshot(deviceInfo: DeviceClientInfo): Pro
   developer: boolean;
   announcements: WmsAnnouncement[];
   branches: { id: string; name: string }[];
+  deviceBranchId: string | null;
   unreadIds: string[];
   openTicketCount: number;
 }>> {
@@ -156,6 +157,7 @@ export async function getNoticeCenterSnapshot(deviceInfo: DeviceClientInfo): Pro
           return { ...a, image_url: data?.signedUrl ?? null };
         })),
         branches: (branchesResult.data ?? []) as { id: string; name: string }[],
+        deviceBranchId: device.branchId,
         unreadIds: current.filter(a => versions.get(a.id) !== (a.revision ?? 1)).map(a => a.id),
         openTicketCount: supportIndicator,
       },
