@@ -100,7 +100,8 @@ export function NoticeCenterProvider({ children }: { children: ReactNode }) {
     if (!userId || running.current || (!force && Date.now()-lastFetch.current<5*60*1000)) return;
     running.current=true; lastFetch.current=Date.now(); setLoading(true);
     try {
-      const deviceInfo = getClientDeviceInfo(userId);\n      const result=await getNoticeCenterSnapshot(deviceInfo);
+      const deviceInfo = getClientDeviceInfo(userId);
+      const result=await getNoticeCenterSnapshot(deviceInfo);
       if(account.current!==userId) return;
       if(!result.ok){setError(result.error);return;}
       const d=result.data, now=Date.now();
