@@ -251,6 +251,7 @@ function SupportView({onChanged}:{onChanged:()=>void}) {
 }
 
 export function AnnouncementView({onChanged}:{onChanged:()=>void}) {
+  const { userId } = useWms();
   const [announcements,setAnnouncements]=useState<Announcement[]>([]);
   const [branches,setBranches]=useState<Branch[]>([]);
   const [developer,setDeveloper]=useState(false);
@@ -273,12 +274,13 @@ export function AnnouncementView({onChanged}:{onChanged:()=>void}) {
   const [busy,setBusy]=useState(false);const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");const [notice,setNotice]=useState("");
   const refresh=useCallback(async()=>{
+    if (!userId) { setLoading(false); return; }
     setLoading(true);setError("");
     const result=await getAdvancedAnnouncements();setLoading(false);
     if(!result.ok){setError(result.error);return;}
     setAnnouncements(result.data.announcements);setDeveloper(result.data.developer);
     setUnread(result.data.unreadIds);setBranches(result.data.branches);setMetrics(result.data.metrics);
-  },[]);
+  },[userId]);
   useEffect(()=>{void refresh();},[refresh]);
   const clearComposer=()=>{setEditing(null);setCompose(false);setTitle("");setBody("");setTargets([]);
     setPriority("NORMAL");setIsActive(true);setPublished("");setExpiry("");setImageRemove(false);};
@@ -314,6 +316,7 @@ export function AnnouncementView({onChanged}:{onChanged:()=>void}) {
     setSelected(null);setInsight(null);await refresh();onChanged();
   };
   const mark=async(a:Announcement)=>{
+    if (!userId) return;
     const r=await acknowledgeAdvancedAnnouncement(a.id);
     if(!r.ok){setError(r.error);return;}
     setUnread(ids=>ids.filter(id=>id!==a.id));setNotice("Duyuru hesap için okundu olarak kaydedildi.");onChanged();
