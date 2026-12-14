@@ -89,10 +89,10 @@ function AttendanceDeviceCell({ record }: { record: AttendanceRecord }) {
   // The most recent punch decides which workstation branch is shown.
   const isCheckOut = !!record.check_out_time;
   const branch = isCheckOut
-    ? relationBranchName(record.check_out_scan_branch)
+    ? relationBranchName(record.check_out_scan_branch) || relationBranchName(record.check_in_scan_branch)
     : relationBranchName(record.check_in_scan_branch);
   const code = isCheckOut
-    ? record.check_out_device_code
+    ? record.check_out_device_code || record.check_in_device_code
     : record.check_in_device_code;
   const label = branch || workstationName(code);
   if (!label) return <span className="text-[10px] text-slate-300">—</span>;
