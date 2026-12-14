@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { processAttendanceScan } from "@/app/actions/attendance";
+import { getClientDeviceInfo } from "@/lib/device-identity";
 import { supabase } from "@/lib/supabase";
 import {gapCount,gapDescription,gapToday} from "@/lib/attendance/monthly-gaps";
 import {loadMonthlyGaps} from "@/lib/attendance/load-monthly-gaps";
@@ -92,11 +93,15 @@ export default function BarcodeScanner({
     setLoading(true);
 
     try {
-      // 5 Haneli ID doğrudan Server Action'a gönderiliyor.
+      // Capture the browser-profile workstation that performs this exact punch.
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError || !user) throw new Error("Mesai terminali oturumu doğrulanamadı.");
+      const deviceInfo = getClientDeviceInfo(user.id);
       const result = await processAttendanceScan(
-        currentId, 
+        currentId,
         actionType,
-        branchId
+        branchId,
+        deviceInfo
       );
 
       let warning:string|undefined;
