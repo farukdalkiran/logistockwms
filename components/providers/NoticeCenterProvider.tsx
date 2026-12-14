@@ -52,7 +52,7 @@ export function NoticeCenterProvider({ children }: { children: ReactNode }) {
     }
     let cancelled = false;
     try {
-      const info = getClientDeviceInfo();
+      const info = getClientDeviceInfo(userId);
       const marker = `wms:device-login:${userId}:${info.deviceKey}:${info.sessionId}`;
       loginMarker.current = marker;
       if (sessionStorage.getItem(marker) === "1") return;
@@ -133,7 +133,7 @@ export function NoticeCenterProvider({ children }: { children: ReactNode }) {
     const id=popup.id;
     const wasUnread=unreadIds.includes(id);
     try {
-      const deviceInfo=getClientDeviceInfo();
+      const deviceInfo=getClientDeviceInfo(userId);
       const r=await acknowledgeWmsAnnouncement(id,deviceInfo);
       if(!r.ok){setError(r.error);return;}
       if(wasUnread)setUnreadIds(old=>old.filter(x=>x!==id));
