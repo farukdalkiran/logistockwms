@@ -54,53 +54,52 @@ export default async function HRManagementPage() {
 
   return (
     <main className="space-y-4 pb-12">
-      <section className="overflow-hidden rounded-[5px] border border-slate-200 bg-white shadow-sm">
-        <div className="h-1 w-full bg-[#dc3545]" />
-        <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)]">
-          <div className="flex flex-col justify-between gap-5 bg-[radial-gradient(ellipse_at_top_left,rgba(173,70,255,.06),transparent_50%)] p-5 sm:p-6 lg:p-7">
-            <div>
-              <div className="mb-3 flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-red-100 bg-red-50 px-3 py-1.5 text-[9px] font-extrabold uppercase tracking-[.12em] text-[#b91c1c]">
-                  <Fingerprint size={13} /> İNSAN KAYNAKLARI · CANLI OPERASYON
+      <section className="relative isolate overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-br from-[#fff9f6] via-white to-[#f2f7ff] shadow-[0_16px_40px_-32px_rgba(15,23,42,.5)]">
+        <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-amber-200/35 blur-3xl motion-safe:animate-pulse"/>
+        <div className="pointer-events-none absolute -bottom-20 left-1/3 h-52 w-52 rounded-full bg-sky-200/30 blur-3xl motion-safe:animate-pulse [animation-delay:1.2s]"/>
+        <div className="relative p-4 sm:p-5 lg:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-[9px] font-extrabold uppercase tracking-[.12em] text-rose-700">
+                  <Fingerprint size={12}/> İnsan kaynakları · ekip takvimi
                 </span>
-                <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[9px] font-bold text-slate-600 shadow-sm">{branchName}</span>
-                <span title="Yayınlanan sürüm" className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[9px] font-extrabold tracking-wide text-emerald-700">
+                <span className="rounded-full border border-slate-200 bg-white/85 px-3 py-1 text-[9px] font-bold text-slate-600">{branchName}</span>
+                <span title="Yayınlanan sürüm" className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[9px] font-extrabold tracking-wide text-emerald-700">
                   <span className="relative flex h-1.5 w-1.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70"/><span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500"/></span>
                   YAYINDA · {releaseLabel}
                 </span>
               </div>
-              <h1 className="bg-gradient-to-r from-[#0B1120] via-[#263a5e] to-[#AD46FF] bg-clip-text text-[25px] font-black tracking-tight text-transparent sm:text-[30px]">Mesai Yönetim Merkezi</h1>
-              <p className="mt-2 max-w-[520px] text-[13px] leading-6 text-slate-600">
-                Günlük giriş ve çıkışları, aylık çalışma sürelerini ve personel hareketlerini tek ekrandan takip edin.
-                Terminalde <strong className="font-semibold text-slate-800">5 haneli personel ID</strong> ile mesai işlemi yapılır.
+              <h1 className="text-[24px] font-black tracking-tight text-[#0B1120] sm:text-[29px]">Mesai Yönetim Merkezi</h1>
+              <p className="mt-1.5 max-w-2xl text-[11px] leading-5 text-slate-600">
+                Günlük mesai hareketlerini takip edin, ekipteki özel günleri kaçırmayın. Terminalde <strong className="font-bold text-slate-800">5 haneli personel ID</strong> ile giriş ve çıkış yapılır.
               </p>
-              <div className="mt-5 flex flex-wrap items-center gap-2.5">
-                <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[10px] font-bold text-slate-700 shadow-sm"><UsersRound size={14} className="text-[#dc3545]" /> {personnel.length} aktif personel</span>
-                <span className="inline-flex items-center gap-1.5 rounded-[5px] border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700"><Clock3 size={14} className="text-[#dc3545]" /> Türkiye saati (UTC+3)</span>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-white bg-white/85 px-3 py-2 text-[10px] font-bold text-slate-700 shadow-sm"><UsersRound size={13} className="text-rose-500"/> {personnel.length} aktif personel</span>
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-white bg-white/85 px-3 py-2 text-[10px] font-bold text-slate-700 shadow-sm"><Clock3 size={13} className="text-sky-600"/> Türkiye saati · UTC+3</span>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {canSeeInsights && (
-              <Link href="/management/hr/insights" className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-[#DC3545] to-[#b91c1c] px-4 py-2.5 text-[10px] font-extrabold text-white shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
-                Personel 360 & Analiz <ArrowUpRight size={14} />
-              </Link>
+                <Link href="/management/hr/insights" className="inline-flex items-center gap-2 rounded-lg bg-[#0B1120] px-3.5 py-2.5 text-[10px] font-extrabold text-white shadow-sm transition-all hover:-translate-y-0.5 hover:bg-slate-700 hover:shadow-md">
+                  Personel 360 & Analiz <ArrowUpRight size={13}/>
+                </Link>
               )}
               {canSeeReports && (
-              <Link href="/management/hr/reports" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-[10px] font-extrabold text-slate-700 transition-all hover:-translate-y-0.5 hover:border-violet-200 hover:bg-violet-50/40">
-                Mesai Raporları <ArrowUpRight size={14} />
-              </Link>
+                <Link href="/management/hr/reports" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white/90 px-3.5 py-2.5 text-[10px] font-extrabold text-slate-700 shadow-sm transition-all hover:-translate-y-0.5 hover:border-sky-200 hover:bg-sky-50">
+                  Mesai Raporları <ArrowUpRight size={13}/>
+                </Link>
               )}
             </div>
           </div>
-
-          <div className="border-t border-slate-200 p-3 sm:p-4 lg:border-l lg:border-t-0">
-            <UpcomingSpecialDays
-              events={events}
-              birthdays={upcomingBirthdays}
-              anniversaries={upcomingAnniversaries}
-              hasError={!!employeesError}
-            />
-          </div>
+        </div>
+        <div className="relative border-t border-slate-200/70 bg-white/55 px-4 py-4 sm:px-5 sm:py-5 lg:px-6">
+          <UpcomingSpecialDays
+            events={events}
+            birthdays={upcomingBirthdays}
+            anniversaries={upcomingAnniversaries}
+            hasError={!!employeesError}
+          />
         </div>
       </section>
 
