@@ -251,7 +251,11 @@ export async function getAdvancedAnnouncements(deviceInfo: DeviceClientInfo): Pr
           .in("announcement_id", activeIds).limit(5000)
       : { data: [], error: null };
     if (currentReadResult.error) throw currentReadResult.error;
-    const readMap = new Map((currentReadResult.data || []).map((r: any) => [r.announcement_id, r.announcement_revision]));
+    const readMap = new Map<string, number>();
+    for (const row of (currentReadResult.data || []) as any[]) {
+      const revision = Number(row.announcement_revision) || 0;
+      readMap.set(row.announcement_id, Math.max(readMap.get(row.announcement_id) || 0, revision));
+    }
 
     const metrics: Record<string, AnnouncementMetric> = {};
     if (ctx.developer && announcements.length) {
