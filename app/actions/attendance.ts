@@ -1,15 +1,6 @@
 'use server'
 
-import { createClient as createAdminClient } from "@supabase/supabase-js";
-import type { DeviceClientInfo } from "@/lib/device-identity";
-import { ensureDeviceIdentity } from "@/lib/device-tracking-server";
 import { createClient } from '@/lib/supabase/server';
-
-const deviceAdmin = createAdminClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  { auth: { autoRefreshToken: false, persistSession: false } }
-);
 
 // Yardımcı Fonksiyon: Saati bir sonraki 15 dakikalık dilime (tavana) yuvarlar
 function roundToNext15Minutes(date: Date): Date {
@@ -38,7 +29,7 @@ export async function processAttendanceScan(
   scannedCode: string, 
   actionType: 'IN' | 'OUT',
   branchId: string | null,
-  deviceInfo?: DeviceClientInfo
+  deviceInfo?: import("@/lib/device-identity").DeviceClientInfo
 ) {
   if (!scannedCode || !/^\d{5}$/.test(scannedCode)) {
     return { success: false, message: 'LÜTFEN 5 HANELİ KİMLİK NUMARANIZI GİRİNİZ!' };
@@ -110,7 +101,18 @@ export async function processAttendanceScan(
 
       // Persist the browser-profile workstation on this exact attendance punch.
       const scanDevice = deviceInfo
-        ? await ensureDeviceIdentity(deviceAdmin, activeBranchId, deviceInfo)
+        ? await (async () => {
+            const [{ createClient: createAdminClient }, { ensureDeviceIdentity }] = await Promise.all([
+              import("@supabase/supabase-js"),
+              import("@/lib/device-tracking-server"),
+            ]);
+            const deviceAdmin = createAdminClient(
+              process.env.NEXT_PUBLIC_SUPABASE_URL!,
+              process.env.SUPABASE_SERVICE_ROLE_KEY!,
+              { auth: { autoRefreshToken: false, persistSession: false } }
+            );
+            return ensureDeviceIdentity(deviceAdmin, activeBranchId, deviceInfo);
+          })()
         : null;
 
       // A half-day leave may coexist with a real 08:00–12:00 or 13:00–17:00
@@ -170,7 +172,18 @@ export async function processAttendanceScan(
 
       // The exit may be made from a different workstation than the entry.
       const scanDevice = deviceInfo
-        ? await ensureDeviceIdentity(deviceAdmin, activeBranchId, deviceInfo)
+        ? await (async () => {
+            const [{ createClient: createAdminClient }, { ensureDeviceIdentity }] = await Promise.all([
+              import("@supabase/supabase-js"),
+              import("@/lib/device-tracking-server"),
+            ]);
+            const deviceAdmin = createAdminClient(
+              process.env.NEXT_PUBLIC_SUPABASE_URL!,
+              process.env.SUPABASE_SERVICE_ROLE_KEY!,
+              { auth: { autoRefreshToken: false, persistSession: false } }
+            );
+            return ensureDeviceIdentity(deviceAdmin, activeBranchId, deviceInfo);
+          })()
         : null;
       const { error: updateError } = await supabase
         .from('attendance')
