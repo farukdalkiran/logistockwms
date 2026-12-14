@@ -72,7 +72,7 @@ interface MonthlyRecord {
 
 function AttendanceDeviceBadge({ code, action }: { code?: string | null; action: "Giriş" | "Çıkış" }) {
   if (!code) return null;
-  const workstation = code === "A" ? "Maltepe" : code === "B" ? "Anatolium" : `PC ${code}`;
+  const workstation = code === "AX" ? "Maltepe" : code === "BN" ? "Anatolium" : `PC ${code}`;
   return (
     <span
       title={`${action} ${workstation} bilgisayarından yapıldı`}
