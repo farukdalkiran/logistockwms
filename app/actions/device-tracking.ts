@@ -89,7 +89,7 @@ export async function setDeviceBranchAssignment(deviceId: string, branchId: stri
     // A manual branch assignment also corrects this selected day's events for the workstation.
     // Older dates are left untouched so historical branch snapshots remain auditable.
     if (branchId && forDate) {
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(forDate)) throw new Error("Tarih biçimi geçersiz.");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(forDate)) throw new Error("Tarih biçimi geçersiz.");
       const [year, month, day] = forDate.split("-").map(Number);
       const dateCheck = new Date(Date.UTC(year, month - 1, day));
       if (dateCheck.getUTCFullYear() !== year || dateCheck.getUTCMonth() + 1 !== month || dateCheck.getUTCDate() !== day) {
