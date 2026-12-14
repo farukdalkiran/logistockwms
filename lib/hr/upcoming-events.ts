@@ -24,51 +24,105 @@ export type EmployeeHighlightStats = {
   cargoPackages: number;
   attendanceEntries: number;
   lateEntries: number;
+  transfersCreated?: number;
+  transfersCompleted?: number;
+  pickerTransfers?: number;
+  transferLines?: number;
+  sentUnits?: number;
+  receivedUnits?: number;
+  manualScanCompleted?: number;
+  countExports?: number;
+  putawayEvents?: number;
+  pickingEvents?: number;
+  boxUploads?: number;
+  boxDeletes?: number;
 };
 
 export type EmployeeFunTitle = {
   title: string;
   detail: string;
-  category: "cargo" | "attendance" | "role";
+  category: "cargo" | "attendance" | "role" | "inventory" | "count" | "special";
 };
+
+const NO_EXTRA_TITLE_EMPLOYEE_IDS = new Set(["46429", "90324", "10372"]);
 
 export function getEmployeeFunTitle(
   positionTitle: string | null | undefined,
   stats: EmployeeHighlightStats | undefined,
   isTopCargoContributor = false,
-): EmployeeFunTitle {
+  employeeId?: string,
+  isTopPutawayContributor = false,
+): EmployeeFunTitle | null {
   const title = (positionTitle || "").trim();
   const cargoSessions = stats?.cargoSessions ?? 0;
   const cargoPackages = stats?.cargoPackages ?? 0;
   const attendanceEntries = stats?.attendanceEntries ?? 0;
   const lateEntries = stats?.lateEntries ?? 0;
+  const manualScanCompleted = stats?.manualScanCompleted ?? 0;
+  const countExports = stats?.countExports ?? 0;
+  const putawayEvents = stats?.putawayEvents ?? 0;
+  const pickingEvents = stats?.pickingEvents ?? 0;
   const lateRate = attendanceEntries ? lateEntries / attendanceEntries : 0;
+  const number = (value: number) => new Intl.NumberFormat("tr-TR").format(value);
+
+  // Kullanıcının özellikle belirlediği ekip içi özel ünvanlar.
+  if (employeeId === "39760") {
+    return {
+      title: "Boss",
+      detail: "Sistemin sahibi. LogiStock'un kontrol merkezi.",
+      category: "special",
+    };
+  }
+  if (employeeId === "10294") {
+    return {
+      title: "LEGO İstihbarat Teşkilatı",
+      detail: "Ekip içi ajanlık mizahı; LEGO gündemini herkesten önce koklar.",
+      category: "special",
+    };
+  }
+  if (employeeId && NO_EXTRA_TITLE_EMPLOYEE_IDS.has(employeeId)) {
+    return null;
+  }
 
   if (isTopCargoContributor && cargoPackages > 0) {
     return {
       title: "Kargo Üstadı",
-      detail: `${new Intl.NumberFormat("tr-TR").format(cargoPackages)} paket · ${cargoSessions} oturum · son 90 gün`,
+      detail: number(cargoPackages) + " paket · " + cargoSessions + " tamamlanan oturum · son 90 gün",
       category: "cargo",
+    };
+  }
+  if (isTopPutawayContributor && putawayEvents > 0) {
+    return {
+      title: "Raflama Üstadı",
+      detail: number(putawayEvents) + " raflama · " + number(pickingEvents) + " ürün kaldırma · son 90 gün",
+      category: "inventory",
+    };
+  }
+  if (countExports >= 3 && manualScanCompleted >= 3) {
+    return {
+      title: "Sayım Operatörü",
+      detail: countExports + " sayım Excel çıktısı · " + manualScanCompleted + " manuel tarama tamamlama · son 90 gün",
+      category: "count",
     };
   }
   if (lateEntries >= 5 && attendanceEntries >= 15 && lateRate >= 0.25) {
     return {
       title: "Mr. Geç Giriş",
-      detail: `${lateEntries} geç giriş / ${attendanceEntries} mesai kaydı · son 90 gün`,
+      detail: lateEntries + " geç giriş / " + attendanceEntries + " mesai kaydı (%" + Math.round(lateRate * 100) + ") · son 90 gün",
       category: "attendance",
     };
   }
   if (attendanceEntries >= 20 && lateEntries === 0) {
     return {
       title: "Dakiklik Efsanesi",
-      detail: `${attendanceEntries} mesai kaydı · hiç geç giriş yok · son 90 gün`,
+      detail: attendanceEntries + " mesai kaydı · hiç geç giriş yok · son 90 gün",
       category: "attendance",
     };
   }
   if (cargoSessions >= 5) {
     return {
       title: "Kargo Rotası Ustası",
-      detail: `${cargoSessions} tamamlanan oturum · ${new Intl.NumberFormat("tr-TR").format(cargoPackages)} paket`,
+      detail: cargoSessions + " tamamlanan oturum · " + number(cargoPackages) + " paket · son 90 gün",
       category: "cargo",
     };
   }
@@ -103,7 +157,7 @@ export function getEmployeeFunTitle(
   }
   return {
     title: title || "Ekip Oyuncusu",
-    detail: title ? "Görev unvanı" : "LogiStock ekibi",
+    detail: title ? "Görev ünvanı" : "LogiStock ekibi",
     category: "role",
   };
 }
@@ -118,7 +172,37 @@ export function getIstanbulToday(now: Date = new Date()): string {
     day: "2-digit",
   }).formatToParts(now);
   const part = (name: string) => parts.find(p => p.type === name)?.value ?? "";
-  return `${part("year")}-${part("month")}-${part("day")}`;
+  return part("year") + "-" + part("month") + "-" + part("day");
+}
+
+function istanbulMinutes(value: string) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Istanbul",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(value));
+  const hour = Number(parts.find(part => part.type === "hour")?.value ?? 0);
+  const minute = Number(parts.find(part => part.type === "minute")?.value ?? 0);
+  return hour * 60 + minute;
+}
+
+function scheduledStartMinutes(employeeId: string, value: string) {
+  // Bilinen vardiya planları. employee_shifts boş olduğu sürece bu planlar kullanılır.
+  if (employeeId === "38310") return 7 * 60; // Ayşe Yiğitoğlu: 07:00
+  if (employeeId === "46959") return 9 * 60; // Emre Eroğlu: 09:00
+  if (employeeId === "10300") {
+    const weekday = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Europe/Istanbul",
+      weekday: "short",
+    }).format(new Date(value));
+    if (weekday === "Wed" || weekday === "Thu") return 9 * 60; // Oğuz Yılmaz: Çarşamba/Perşembe 09:00
+  }
+  return 8 * 60;
+}
+
+export function isLateAttendanceEntry(employeeId: string, checkInTime: string): boolean {
+  return istanbulMinutes(checkInTime) > scheduledStartMinutes(employeeId, checkInTime) + 15;
 }
 
 function validDate(date: string) {
@@ -135,9 +219,13 @@ function validDate(date: string) {
 function nextOccurrence(month: number, day: number, from: number, year: number) {
   // 29 Şubat yalnızca gerçek artık yıllarda listelenir; hayalî tarih üretilmez.
   for (let y = year; y <= year + 5; y++) {
-    const date = validDate(`${y}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`);
+    const date = validDate(String(y) + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0"));
     if (date && date.utc >= from) {
-      return { date: `${y}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`, year: y, daysUntil: Math.round((date.utc - from) / DAY_MS) };
+      return {
+        date: String(y) + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0"),
+        year: y,
+        daysUntil: Math.round((date.utc - from) / DAY_MS),
+      };
     }
   }
   return null;
