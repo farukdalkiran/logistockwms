@@ -16,7 +16,6 @@ import {
   Coffee,
   CalendarDays,
   CheckCircle2,
-  Calendar,
   AlertTriangle,
   Code2,
   LogIn,
@@ -70,18 +69,42 @@ interface MonthlyRecord {
   status: string | null;
 }
 
-function AttendanceDeviceBadge({ code, action }: { code?: string | null; action: "Giriş" | "Çıkış" }) {
+function workstationName(code?: string | null) {
   if (!code) return null;
-  const workstation = code === "AX" ? "Maltepe" : code === "BN" ? "Anatolium" : `PC ${code}`;
+  if (code === "AX") return "Maltepe";
+  if (code === "BN") return "Anatolium";
+  return `PC ${code}`;
+}
+
+function AttendanceDeviceCell({ record }: { record: AttendanceRecord }) {
+  const entryCode = record.check_in_device_code || null;
+  const exitCode = record.check_out_device_code || null;
+  if (!entryCode && !exitCode) {
+    return <span className="text-[10px] text-slate-300">—</span>;
+  }
+
+  const sameDevice = !!entryCode && entryCode === exitCode;
+  const entries = sameDevice
+    ? [{ key: entryCode, label: workstationName(entryCode)!, action: "G + Ç" }]
+    : [
+        ...(entryCode ? [{ key: `in-${entryCode}`, label: workstationName(entryCode)!, action: "G" }] : []),
+        ...(exitCode ? [{ key: `out-${exitCode}`, label: workstationName(exitCode)!, action: "Ç" }] : []),
+      ];
+
   return (
-    <span
-      title={`${action} ${workstation} bilgisayarından yapıldı`}
-      aria-label={`${action} ${workstation}`}
-      className="inline-flex h-[15px] max-w-full shrink-0 items-center gap-0.5 rounded border border-violet-200 bg-violet-50 px-1 text-[8px] font-extrabold leading-none text-violet-700"
-    >
-      <Monitor size={9} strokeWidth={2.2} />
-      <span className="truncate">{workstation}</span>
-    </span>
+    <div className="flex min-w-0 flex-col items-center gap-1">
+      {entries.map(item => (
+        <span
+          key={item.key}
+          title={sameDevice ? `Giriş ve çıkış · ${item.label}` : `${item.action === "G" ? "Giriş" : "Çıkış"} · ${item.label}`}
+          className="inline-flex h-[19px] max-w-full min-w-0 items-center gap-1 rounded-md border border-violet-200 bg-violet-50/80 px-1.5 text-[9px] font-bold leading-none text-violet-800"
+        >
+          <Monitor size={10} className="shrink-0 text-violet-600" />
+          <span className="shrink-0 text-[8px] font-black text-violet-500">{item.action}</span>
+          <span className="min-w-0 truncate">{item.label}</span>
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -325,36 +348,6 @@ function RoleAvatar({ role }: { role: RoleType }) {
     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-600">
       <UserRound size={17} strokeWidth={2.1} />
     </div>
-  );
-}
-
-function StatusBadge({ record }: { record: AttendanceRecord }) {
-  if (isLeaveStatus(record.status)) {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[10px] font-extrabold uppercase tracking-wide text-blue-700">
-        <Calendar size={13} />
-        {record.check_in_time && record.check_out_time && (Date.parse(record.check_out_time)-Date.parse(record.check_in_time)) <= 4.1*3600000 ? "Yarım Gün İzin" : "İzinli"}
-      </span>
-    );
-  }
-
-  if (!record.check_out_time) {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] font-extrabold uppercase tracking-wide text-emerald-700">
-        <span className="relative flex h-2 w-2">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-40" />
-          <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-        </span>
-        İçeride
-      </span>
-    );
-  }
-
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-100 px-2 py-1 text-[10px] font-extrabold uppercase tracking-wide text-slate-700">
-      <CheckCircle2 size={13} strokeWidth={2.5} />
-      Tamamlandı
-    </span>
   );
 }
 
@@ -928,42 +921,42 @@ export default function AttendanceTable({
                 </span>
               </th>
 
-              <th className="w-[10%] border-b border-r border-slate-200 bg-slate-100 px-1 py-2 text-center">
+              <th className="w-[9%] border-b border-r border-slate-200 bg-slate-100 px-1 py-2 text-center">
                 <span className="inline-flex items-center justify-center gap-0.5 whitespace-nowrap text-[9px] font-extrabold uppercase tracking-wider text-slate-600">
                   <LogIn size={12} className="hidden 2xl:inline" />
                   Giriş
                 </span>
               </th>
 
-              <th className="w-[10%] border-b border-r border-slate-200 bg-slate-100 px-1 py-2 text-center">
+              <th className="w-[9%] border-b border-r border-slate-200 bg-slate-100 px-1 py-2 text-center">
                 <span className="inline-flex items-center justify-center gap-0.5 whitespace-nowrap text-[9px] font-extrabold uppercase tracking-wider text-slate-600">
                   <LogOut size={12} className="hidden 2xl:inline" />
                   Çıkış
                 </span>
               </th>
 
-              <th className="w-[8%] border-b border-r border-slate-200 bg-slate-100 px-1 py-2 text-center">
+              <th className="w-[7%] border-b border-r border-slate-200 bg-slate-100 px-1 py-2 text-center">
                 <span className="inline-flex items-center justify-center gap-0.5 whitespace-nowrap text-[9px] font-extrabold uppercase tracking-wider text-amber-700">
                   <Coffee size={12} className="hidden 2xl:inline" />
                   Mola
                 </span>
               </th>
 
-              <th className="w-[10%] border-b border-r border-slate-200 bg-slate-100 px-1 py-2 text-center">
+              <th className="w-[9%] border-b border-r border-slate-200 bg-slate-100 px-1 py-2 text-center">
                 <span className="inline-flex items-center justify-center gap-0.5 whitespace-nowrap text-[9px] font-extrabold uppercase tracking-wider text-slate-600">
                   <Timer size={12} className="hidden 2xl:inline" />
                   Günlük
                 </span>
               </th>
 
-              <th className="w-[8%] border-b border-r border-slate-200 bg-slate-100 px-1 py-2 text-center">
+              <th className="w-[7%] border-b border-r border-slate-200 bg-slate-100 px-1 py-2 text-center">
                 <span className="inline-flex items-center justify-center gap-0.5 whitespace-nowrap text-[9px] font-extrabold uppercase tracking-wider text-slate-600">
                   <AlertTriangle size={12} className="hidden text-[#dc3545] 2xl:inline" />
                   İhlal
                 </span>
               </th>
 
-              <th className="w-[11%] border-b border-r border-[#cdd5e1] bg-[#e7ecf3] px-1 py-2 text-center">
+              <th className="w-[10%] border-b border-r border-[#cdd5e1] bg-[#e7ecf3] px-1 py-2 text-center">
                 <span className="inline-flex items-center justify-center gap-0.5 whitespace-nowrap text-[9px] font-black uppercase tracking-wider text-[#0F172B]">
                   <CalendarDays size={12} className="hidden 2xl:inline" />
                   Aylık
@@ -973,9 +966,10 @@ export default function AttendanceTable({
               <th title="Geçmiş hafta içi eksik gün ve çıkışlar" className="w-[6%] border-b border-r border-slate-200 bg-slate-100 px-0.5 py-2 text-center">
                 <span className="text-[9px] font-extrabold uppercase text-slate-600">Eksik</span>
               </th>
-              <th className="w-[13%] border-b border-slate-200 bg-slate-100 px-2 py-2 text-right">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
-                  Durum
+              <th className="w-[19%] border-b border-slate-200 bg-slate-100 px-1 py-2 text-center">
+                <span className="inline-flex items-center justify-center gap-1 text-[9px] font-extrabold uppercase tracking-wider text-violet-700">
+                  <Monitor size={11} />
+                  Cihaz
                 </span>
               </th>
             </tr>
@@ -1115,14 +1109,11 @@ export default function AttendanceTable({
                         {/* CHECK IN */}
 
                         <td className="border-b border-r border-slate-100 px-1 py-2 text-center">
-                          <div className="inline-flex min-w-0 flex-col items-center justify-center gap-0.5">
-                            <div className="inline-flex items-center justify-center gap-1">
-                              <EntryIndicator time={record.check_in_time} />
-                              <span className="text-[12px] font-extrabold text-slate-800 tabular-nums">
-                                {formatTime(record.check_in_time)}
-                              </span>
-                            </div>
-                            <AttendanceDeviceBadge code={record.check_in_device_code} action="Giriş" />
+                          <div className="inline-flex min-w-0 items-center justify-center gap-1">
+                            <EntryIndicator time={record.check_in_time} />
+                            <span className="text-[12px] font-extrabold text-slate-800 tabular-nums">
+                              {formatTime(record.check_in_time)}
+                            </span>
                           </div>
                         </td>
 
@@ -1130,14 +1121,9 @@ export default function AttendanceTable({
 
                         <td className="border-b border-r border-slate-100 px-1 py-2 text-center">
                           {record.check_out_time ? (
-                            <span className="inline-flex min-w-0 flex-col items-center justify-center gap-0.5">
-                              <span className="text-[12px] font-bold text-slate-700 tabular-nums">{formatTime(record.check_out_time)}</span>
-                              <AttendanceDeviceBadge code={record.check_out_device_code} action="Çıkış" />
-                            </span>
+                            <span className="text-[12px] font-bold text-slate-700 tabular-nums">{formatTime(record.check_out_time)}</span>
                           ) : (
-                            <span className="text-[12px] font-bold text-slate-300">
-                              --:--
-                            </span>
+                            <span className="text-[12px] font-bold text-slate-300">--:--</span>
                           )}
                         </td>
 
@@ -1186,16 +1172,16 @@ export default function AttendanceTable({
                           onClick={() => setSelectedGap({ name: record.employees?.full_name || "Bilinmeyen personel", gaps })}
                           title={gapCount(gaps) ? "Eksik gün ve çıkış detaylarını görüntüle" : "Eksik kayıt yok"}
                           aria-label={`${record.employees?.full_name || "Personel"} · ${gapCount(gaps)} eksik kayıt ayrıntısı`}
-                          className={`inline-flex min-w-5 justify-center rounded border px-1 py-0.5 text-[10px] font-bold tabular-nums transition-all ${gapCount(gaps) ? "cursor-pointer border-red-200 bg-red-50 text-red-700 hover:-translate-y-0.5 hover:border-red-300 hover:bg-red-100 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-red-200" : "cursor-default border-slate-200 bg-slate-50 text-slate-400"}`}
+                          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[10px] font-black tabular-nums transition-all ${gapCount(gaps) ? "cursor-pointer border-red-300 bg-red-50 text-red-700 shadow-sm ring-2 ring-red-100 hover:scale-110 hover:border-red-400 hover:bg-red-100 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-200" : "cursor-default border-slate-200 bg-slate-50 text-slate-400"}`}
                         >
                           {gapCount(gaps)}
                         </button>
                       ) : <span title="Kapsam dışı veya veri alınamadı" className="text-[10px] text-slate-400">—</span>}
                     </td>
-                    {/* STATUS */}
+                    {/* DEVICE */}
 
-                    <td className="border-b border-slate-100 px-2 py-1.5 text-right">
-                      <StatusBadge record={record} />
+                    <td className="border-b border-slate-100 px-1.5 py-1.5 text-center">
+                      <AttendanceDeviceCell record={record} />
                     </td>
                   </tr>
                 );
