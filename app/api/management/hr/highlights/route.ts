@@ -7,7 +7,7 @@ type ActivityRow = {
 };
 
 type PickerTransferRow = {
-  picker_employee_id: string;
+  picker_employee_id: string | null;
   transfer_items: Array<{ sent_qty: number | null; received_qty: number | null }> | null;
 };
 
@@ -146,6 +146,7 @@ export async function GET() {
     }
 
     for (const row of transferRows) {
+      if (!row.picker_employee_id) continue;
       const stats = performance[row.picker_employee_id];
       if (!stats) continue;
       stats.pickerTransfers += 1;
