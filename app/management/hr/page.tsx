@@ -4,10 +4,42 @@ import Link from "next/link";
 import BarcodeScanner from "@/app/management/hr/_components/BarcodeScanner";
 import AttendanceTable from "@/app/management/hr/_components/AttendanceTable";
 import UpcomingSpecialDays from "@/app/management/hr/_components/UpcomingSpecialDays";
-import { getIstanbulToday, getUpcomingEmployeeEvents, type EmployeeCelebrationSource } from "@/lib/hr/upcoming-events";
+import {
+  getIstanbulToday,
+  getUpcomingEmployeeEvents,
+  type EmployeeCelebrationSource,
+  type EmployeeHighlightStats,
+} from "@/lib/hr/upcoming-events";
 import { AlertCircle, ArrowUpRight, Clock3, Fingerprint, UsersRound } from "lucide-react";
 
 export const metadata = { title: "Mesai Yönetimi | LogiStock WMS" };
+
+type CargoStatRow = { employee_id: string; total_items: number | null; status: string | null };
+type AttendanceStatRow = { employee_id: string; check_in_time: string | null; status: string | null };
+
+async function fetchAllRows<T>(createQuery: (from: number, to: number) => any): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; from < 20_000; from += 1_000) {
+    const { data, error } = await createQuery(from, from + 999);
+    if (error) throw new Error(error.message || "Personel istatistiği alınamadı.");
+    const page = (data || []) as T[];
+    rows.push(...page);
+    if (page.length < 1_000) return rows;
+  }
+  return rows;
+}
+
+function istanbulMinutes(value: string) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Istanbul",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(value));
+  const hour = Number(parts.find(part => part.type === "hour")?.value ?? 0);
+  const minute = Number(parts.find(part => part.type === "minute")?.value ?? 0);
+  return hour * 60 + minute;
+}
 
 export default async function HRManagementPage() {
   const supabase = await createClient();
@@ -39,7 +71,7 @@ export default async function HRManagementPage() {
 
   // Aynı terminal kapsamı: şubeli oturum yalnızca kendi deposunu, şubesiz global hesap tümünü görür.
   let employeesQuery = supabase.from("employees")
-    .select("id, full_name, birthday, birthday_month_day, employment_date")
+    .select("id, full_name, birthday, birthday_month_day, employment_date, position_title, photo_url")
     .eq("is_active", true)
     .order("full_name", { ascending: true });
   if (branchId && branchId !== "GLOBAL") employeesQuery = employeesQuery.eq("branch_id", branchId);
@@ -48,6 +80,49 @@ export default async function HRManagementPage() {
   const today = getIstanbulToday();
   const personnel = (employees || []) as EmployeeCelebrationSource[];
   const events = getUpcomingEmployeeEvents(personnel, today, 90);
+  const performance: Record<string, EmployeeHighlightStats> = {};
+  const employeeIds = personnel.map(person => person.id);
+  if (employeeIds.length) {
+    const recentSince = new Date(Date.now() - 90 * 86_400_000).toISOString();
+    try {
+      const [cargoRows, attendanceRows] = await Promise.all([
+        fetchAllRows<CargoStatRow>((from, to) => supabase.from("cargo_sessions")
+          .select("employee_id,total_items,status")
+          .in("employee_id", employeeIds)
+          .eq("status", "COMPLETED")
+          .gte("started_at", recentSince)
+          .order("started_at", { ascending: false })
+          .range(from, to)),
+        fetchAllRows<AttendanceStatRow>((from, to) => supabase.from("attendance")
+          .select("employee_id,check_in_time,status")
+          .in("employee_id", employeeIds)
+          .gte("check_in_time", recentSince)
+          .not("check_in_time", "is", "null")
+          .order("check_in_time", { ascending: false })
+          .range(from, to)),
+      ]);
+      for (const id of employeeIds) {
+        performance[id] = { cargoSessions: 0, cargoPackages: 0, attendanceEntries: 0, lateEntries: 0 };
+      }
+      for (const row of cargoRows) {
+        if (!row.employee_id || row.status !== "COMPLETED") continue;
+        const value = performance[row.employee_id];
+        if (!value) continue;
+        value.cargoSessions += 1;
+        value.cargoPackages += Math.max(0, Number(row.total_items) || 0);
+      }
+      for (const row of attendanceRows) {
+        if (!row.employee_id || !row.check_in_time || (row.status || "").startsWith("LEAVE_")) continue;
+        const value = performance[row.employee_id];
+        if (!value) continue;
+        value.attendanceEntries += 1;
+        // Match the attendance table's current 08:15 Istanbul late-entry rule.
+        if (istanbulMinutes(row.check_in_time) > 8 * 60 + 15) value.lateEntries += 1;
+      }
+    } catch (statsError) {
+      console.error("[HR_SPECIAL_DAY_STATS]", statsError);
+    }
+  }
   const releaseLabel = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || "LOCAL";
   const upcomingBirthdays = events.filter(event => event.kind === "birthday").length;
   const upcomingAnniversaries = events.filter(event => event.kind === "anniversary").length;
@@ -98,6 +173,7 @@ export default async function HRManagementPage() {
             events={events}
             birthdays={upcomingBirthdays}
             anniversaries={upcomingAnniversaries}
+            performance={performance}
             hasError={!!employeesError}
           />
         </div>

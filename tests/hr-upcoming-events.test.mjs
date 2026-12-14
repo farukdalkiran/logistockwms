@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getIstanbulToday, getUpcomingEmployeeEvents } from "../lib/hr/upcoming-events.ts";
+import { getEmployeeFunTitle, getIstanbulToday, getUpcomingEmployeeEvents } from "../lib/hr/upcoming-events.ts";
 
 function person(id, birthday = null, birthday_month_day = null, employment_date = null) {
   return { id, full_name: `Personel ${id}`, birthday, birthday_month_day, employment_date };
@@ -55,4 +55,34 @@ test("leap-day dates are only shown on real calendar dates", () => {
   const e = getUpcomingEmployeeEvents([person("10001", "2000-02-29")], "2027-12-31", 120);
   assert.equal(e.length, 1);
   assert.equal(e[0].date, "2028-02-29");
+});
+
+
+test("recent cargo leader earns the Kargo Üstadı title", () => {
+  const title = getEmployeeFunTitle("Kıdemli Depo Personeli", {
+    cargoSessions: 20, cargoPackages: 1276, attendanceEntries: 45, lateEntries: 0,
+  }, true);
+  assert.equal(title.title, "Kargo Üstadı");
+  assert.match(title.detail, /1\.276 paket/);
+});
+
+test("frequent late entries earn the Mr. Geç Giriş title", () => {
+  const title = getEmployeeFunTitle("Depo Personeli", {
+    cargoSessions: 2, cargoPackages: 60, attendanceEntries: 20, lateEntries: 7,
+  });
+  assert.equal(title.title, "Mr. Geç Giriş");
+  assert.match(title.detail, /7 geç giriş/);
+});
+
+test("insufficient activity uses a playful role-based title", () => {
+  const title = getEmployeeFunTitle("Kıdemli Depo Personeli", undefined);
+  assert.equal(title.title, "Depo Ustası");
+  assert.equal(title.detail, "Kıdemli Depo Personeli");
+});
+
+test("a strong on-time record earns the Dakiklik Efsanesi title", () => {
+  const title = getEmployeeFunTitle("Müşteri Hizmetleri", {
+    cargoSessions: 0, cargoPackages: 0, attendanceEntries: 35, lateEntries: 0,
+  });
+  assert.equal(title.title, "Dakiklik Efsanesi");
 });
