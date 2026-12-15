@@ -164,7 +164,7 @@ function calculateCandidate(
       meetsTarget: net + 0.005 >= target,
     });
   }
-  return candidates.sort((a, b) => a.price - b.price);
+  return candidates.sort((a, b) => a.price - b.price)[0] ?? null;
 }
 
 function NavTabs({ active }: { active: "tariff" | "lego" }) {
