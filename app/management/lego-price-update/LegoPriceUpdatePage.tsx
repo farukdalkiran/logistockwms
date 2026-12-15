@@ -129,7 +129,7 @@ export default function LegoPriceUpdatePage() {
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [duplicateCount, setDuplicateCount] = useState(0);
+  const [duplicateCount, setDuplicateCount] = useState(0);\n  const [page, setPage] = useState(1);\n  const pageSize = 50;
 
   async function loadProducts() {
     setLoadingProducts(true);
@@ -218,6 +218,8 @@ export default function LegoPriceUpdatePage() {
       row.name, row.barcode, row.sku, row.product?.name ?? "",
     ].some(text => text.toLocaleLowerCase("tr-TR").includes(value)));
   }, [preview, search]);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const visibleRows = filtered.slice((page - 1) * pageSize, page * pageSize);
 
   const validRows = preview.filter(row => !row.duplicate && !row.conflict && row.price != null && row.price >= 0 && (row.product || row.canCreate));
   const updateCount = validRows.filter(row => row.product).length;
@@ -362,14 +364,14 @@ export default function LegoPriceUpdatePage() {
           </div>
         </div>
         <div className={styles.toolbar}>
-          <div className={styles.searchWrap}><Search size={14} className={styles.searchIcon} /><input className={styles.searchInput} value={search} onChange={e => setSearch(e.target.value)} placeholder="Ürün, barkod veya stok kodu ara…" /></div>
+          <div className={styles.searchWrap}><Search size={14} className={styles.searchIcon} /><input className={styles.searchInput} value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} placeholder="Ürün, barkod veya stok kodu ara…" /></div>
           <span className={styles.previewStatus}>{validRows.length.toLocaleString("tr-TR")} uygulanabilir · {blockedCount.toLocaleString("tr-TR")} engelli</span>
         </div>
         <div className={styles.tableWrap}>
           <table className={styles.table} style={{ minWidth: 900 }}>
             <thead><tr><th>Ürün / kod</th><th>Mevcut LEGO fiyatı</th><th>Excel LEGO fiyatı</th><th>İşlem</th><th>Durum / açıklama</th></tr></thead>
             <tbody>
-              {filtered.map(row => <tr key={row.key}>
+              {visibleRows.map(row => <tr key={row.key}>
                 <td><div className={styles.productName}>{row.name || row.product?.name || "Ürün adı yok"}</div><div className={styles.productCode}>{row.barcode || "Barkod yok"} · {row.sku || "Stok kodu yok"} · Excel satır {row.rowNumber}</div></td>
                 <td className={styles.price}>{money(row.product?.lego_net_price)}</td>
                 <td className={styles.priceHighlight}>{money(row.price)}</td>
@@ -389,8 +391,12 @@ export default function LegoPriceUpdatePage() {
           </table>
         </div>
         <div className={styles.tableFoot}>
-          <span>{filtered.length} satır görüntüleniyor · Tamamlanan {doneCount} · Hatalı {errorCount}</span>
-          <span>Ürün kataloğu: {products.length.toLocaleString("tr-TR")} kayıt</span>
+          <span>{filtered.length.toLocaleString("tr-TR")} satır · Sayfa {page}/{pageCount} · Tamamlanan {doneCount} · Hatalı {errorCount}</span>
+          <div className={styles.rowActions}>
+            <span>Ürün kataloğu: {products.length.toLocaleString("tr-TR")}</span>
+            <button className={styles.button} type="button" disabled={page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}>Önceki</button>
+            <button className={styles.button} type="button" disabled={page >= pageCount} onClick={() => setPage(value => Math.min(pageCount, value + 1))}>Sonraki</button>
+          </div>
         </div>
       </section>
 
