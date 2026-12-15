@@ -28,6 +28,7 @@ import {
   Wifi,
   SearchX,
   Monitor,
+  Smartphone,
   X,
 } from "lucide-react";
 
@@ -55,6 +56,8 @@ interface AttendanceRecord {
   check_out_time: string | null;
   check_in_device_code?: string | null;
   check_out_device_code?: string | null;
+  check_in_device?: { device_type: string | null } | { device_type: string | null }[] | null;
+  check_out_device?: { device_type: string | null } | { device_type: string | null }[] | null;
   check_in_scan_branch_id?: string | null;
   check_out_scan_branch_id?: string | null;
   check_in_scan_branch?: { name: string } | { name: string }[] | null;
@@ -74,10 +77,16 @@ interface MonthlyRecord {
 }
 
 function workstationName(code?: string | null) {
-  if (!code) return null;
   if (code === "AX") return "Maltepe";
   if (code === "BN") return "Anatolium";
-  return `PC ${code}`;
+  return null;
+}
+
+function relationDeviceType(
+  value: AttendanceRecord["check_in_device"],
+) {
+  if (Array.isArray(value)) return value[0]?.device_type || null;
+  return value?.device_type || null;
 }
 
 function relationBranchName(value: AttendanceRecord["check_in_scan_branch"]) {
@@ -94,7 +103,15 @@ function AttendanceDeviceCell({ record }: { record: AttendanceRecord }) {
   const code = isCheckOut
     ? record.check_out_device_code || record.check_in_device_code
     : record.check_in_device_code;
-  const label = branch || workstationName(code);
+  const deviceType = isCheckOut
+    ? relationDeviceType(record.check_out_device) || relationDeviceType(record.check_in_device)
+    : relationDeviceType(record.check_in_device);
+  const label =
+    deviceType === "mobile"
+      ? "Mobil"
+      : deviceType === "tablet"
+        ? "Tablet"
+        : workstationName(code) || branch || (code ? `PC ${code}` : null);
   if (!label) return <span className="text-[10px] text-slate-300">—</span>;
 
   return (
@@ -102,7 +119,11 @@ function AttendanceDeviceCell({ record }: { record: AttendanceRecord }) {
       title={`${isCheckOut ? "Son çıkış" : "Son giriş"} · ${label}`}
       className="inline-flex h-[22px] max-w-full min-w-0 items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 text-[9px] font-bold text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,.04)]"
     >
-      <Monitor size={11} className="shrink-0 text-slate-500" />
+      {deviceType === "mobile" ? (
+        <Smartphone size={11} className="shrink-0 text-slate-500" />
+      ) : (
+        <Monitor size={11} className="shrink-0 text-slate-500" />
+      )}
       <span className="truncate">{label}</span>
     </span>
   );
@@ -472,6 +493,8 @@ export default function AttendanceTable({
             check_out_time,
             check_in_device_code,
             check_out_device_code,
+            check_in_device:wms_devices!attendance_check_in_device_id_fkey(device_type),
+            check_out_device:wms_devices!attendance_check_out_device_id_fkey(device_type),
             check_in_scan_branch_id,
             check_out_scan_branch_id,
             check_in_scan_branch:branches!attendance_check_in_scan_branch_id_fkey(name),
