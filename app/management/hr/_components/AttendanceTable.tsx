@@ -106,9 +106,10 @@ function AttendanceDeviceCell({ record }: { record: AttendanceRecord }) {
   const deviceType = isCheckOut
     ? relationDeviceType(record.check_out_device) || relationDeviceType(record.check_in_device)
     : relationDeviceType(record.check_in_device);
+  // Mobil cihaz kayıtları Anatolium deposu kapsamında gösterilir.
   const label =
     deviceType === "mobile"
-      ? "Mobil"
+      ? "Anatolium"
       : deviceType === "tablet"
         ? "Tablet"
         : workstationName(code) || branch || (code ? `PC ${code}` : null);
