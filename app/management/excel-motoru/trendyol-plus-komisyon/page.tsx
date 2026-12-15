@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import TrendyolPlusPage from "../../../trendyol-plus/TrendyolPlusPage";
+import TrendyolPlusPage from "../../trendyol-plus/TrendyolPlusPage";
 
 export const metadata: Metadata = {
   title: "Trendyol Plus Komisyon Hesaplama | Excel Motoru | LogiStock WMS",

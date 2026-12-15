@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import LegoPriceUpdatePage from "../../../lego-price-update/LegoPriceUpdatePage";
+import LegoPriceUpdatePage from "../../lego-price-update/LegoPriceUpdatePage";
 
 export const metadata: Metadata = {
   title: "Ürün Fiyat Güncelleme | Excel Motoru | LogiStock WMS",

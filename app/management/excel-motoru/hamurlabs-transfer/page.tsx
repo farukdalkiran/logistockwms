@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import HamurlabsTransferPlanner from "../../../hamurlabs-transfer/_components/HamurlabsTransferPlanner";
+import HamurlabsTransferPlanner from "../../hamurlabs-transfer/_components/HamurlabsTransferPlanner";
 
 export const metadata: Metadata = {
   title: "HamurLabs Transfer Planlayıcı | Excel Motoru | LogiStock WMS",
