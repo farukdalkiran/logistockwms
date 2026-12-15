@@ -121,24 +121,24 @@ function FeaturedEvent({
   const highlights = operationalHighlights(stats);
 
   return (
-    <article className="group relative isolate flex min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_12px_30px_-24px_rgba(15,23,42,.42)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_18px_36px_-24px_rgba(15,23,42,.48)]">
+    <article className="group relative isolate flex min-w-0 flex-col overflow-hidden rounded-xl border-2 border-slate-400 bg-white shadow-[0_12px_30px_-24px_rgba(15,23,42,.42)] transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-500 hover:shadow-[0_18px_36px_-24px_rgba(15,23,42,.48)]">
       <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#0B1120] via-[#AD46FF] to-[#F97316]" />
       <div className="pointer-events-none absolute -right-16 -top-20 h-44 w-44 rounded-full bg-orange-100/70 blur-3xl" />
 
       <div className="relative flex h-full flex-col gap-4 p-4 sm:p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <span className={"inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[9px] font-extrabold uppercase tracking-[.1em] " + tone.pill}>
+            <span className={"inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[11px] font-extrabold uppercase tracking-[.08em] " + tone.pill}>
               <Icon size={12}/> {tone.label}
             </span>
-            <p className="mt-3 text-[9px] font-extrabold uppercase tracking-[.13em] text-slate-400">
+            <p className="mt-3 text-[11px] font-extrabold uppercase tracking-[.12em] text-slate-600">
               {event.daysUntil <= 7 ? "Yaklaşan kutlama" : "Sıradaki özel gün"}
             </p>
           </div>
 
-          <div className="flex h-[68px] w-[68px] shrink-0 flex-col items-center justify-center rounded-xl border border-orange-200 bg-gradient-to-br from-orange-50 to-white shadow-sm">
-            <span className="text-[29px] font-black leading-none tracking-tight text-[#0B1120] tabular-nums">{date.day}</span>
-            <span className="mt-1 text-[9px] font-extrabold tracking-[.14em] text-orange-700">{date.month}</span>
+          <div className="flex h-[76px] w-[76px] shrink-0 flex-col items-center justify-center rounded-xl border border-orange-200 bg-gradient-to-br from-orange-50 to-white shadow-sm">
+            <span className="text-[34px] font-black leading-none tracking-tight text-[#0B1120] tabular-nums">{date.day}</span>
+            <span className="mt-1.5 text-[11px] font-extrabold tracking-[.12em] text-orange-800">{date.month}</span>
           </div>
         </div>
 
@@ -147,39 +147,39 @@ function FeaturedEvent({
             <img
               src={event.photoUrl}
               alt={event.fullName}
-              className="h-12 w-12 shrink-0 rounded-xl border border-slate-200 object-cover shadow-sm"
+              className="h-14 w-14 shrink-0 rounded-xl border-2 border-slate-300 object-cover shadow-sm"
             />
           ) : (
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-orange-200 bg-gradient-to-br from-orange-50 to-violet-50 text-[14px] font-black text-[#0B1120]">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border-2 border-orange-300 bg-gradient-to-br from-orange-50 to-violet-50 text-[14px] font-black text-[#0B1120]">
               {initials(event.fullName)}
             </div>
           )}
           <div className="min-w-0">
-            <h3 className="break-words text-[18px] font-extrabold leading-tight tracking-tight text-[#0B1120] sm:text-[20px]">
+            <h3 className="break-words text-[21px] font-extrabold leading-tight tracking-tight text-[#0B1120] sm:text-[23px]">
               {event.fullName}
             </h3>
-            <p className="mt-1 truncate text-[10px] font-semibold text-slate-500">
+            <p className="mt-1.5 truncate text-[12px] font-semibold text-slate-600">
               {event.positionTitle || "LogiStock ekip üyesi"}
             </p>
           </div>
         </div>
 
         {badge && (
-          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+          <div className="rounded-xl border-2 border-slate-300 bg-slate-50 p-3.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className={"inline-flex max-w-full items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-extrabold " + titleTone(badge.category)}>
+              <span className={"inline-flex max-w-full items-center gap-1.5 rounded-lg border px-3 py-2 text-[12px] font-extrabold " + titleTone(badge.category)}>
                 <Sparkles size={12} className="shrink-0"/>
                 <span className="break-words">{badge.title}</span>
               </span>
             </div>
-            <p className="mt-2 text-[10px] leading-4 text-slate-600">{badge.detail}</p>
+            <p className="mt-2.5 text-[12px] leading-5 text-slate-700">{badge.detail}</p>
           </div>
         )}
 
         {highlights.length > 0 && (
           <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
             {highlights.slice(0, 4).map((line, index) => (
-              <div key={index} className="flex min-w-0 items-start gap-2 rounded-lg border border-slate-200/80 bg-white px-2.5 py-2 text-[9px] font-semibold leading-4 text-slate-700">
+              <div key={index} className="flex min-w-0 items-start gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-[11px] font-semibold leading-[1.4rem] text-slate-800">
                 <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500"/>
                 <span className="min-w-0">{line}</span>
               </div>
@@ -187,18 +187,18 @@ function FeaturedEvent({
           </div>
         )}
 
-        <div className="mt-auto flex flex-wrap items-end justify-between gap-3 border-t border-slate-100 pt-3">
+        <div className="mt-auto flex flex-wrap items-end justify-between gap-3 border-t-2 border-slate-300 pt-3">
           <div className="min-w-0">
-            <p className="text-[9px] font-semibold text-slate-500">
+            <p className="text-[11px] font-semibold text-slate-600">
               {date.full}{event.kind === "anniversary" && event.years ? " · " + event.years + ". yıl" : ""}
             </p>
-            <p className="mt-1 text-[11px] font-extrabold text-orange-700">
+            <p className="mt-1.5 text-[13px] font-extrabold text-orange-800">
               {event.daysUntil === 0 ? "Kutlama bugün!" : event.daysUntil === 1 ? "Yarın kutluyoruz!" : event.daysUntil + " gün sonra"}
             </p>
           </div>
           <div className="flex items-center gap-2 rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 text-orange-800">
-            <span className="text-[25px] font-black leading-none tracking-tight tabular-nums">{event.daysUntil}</span>
-            <span className="text-[8px] font-extrabold leading-3 tracking-[.1em]">{countdown(event.daysUntil)}</span>
+            <span className="text-[29px] font-black leading-none tracking-tight tabular-nums">{event.daysUntil}</span>
+            <span className="text-[10px] font-extrabold leading-4 tracking-[.08em]">{countdown(event.daysUntil)}</span>
           </div>
         </div>
       </div>
@@ -229,32 +229,32 @@ function CompactEvent({
   const Icon = event.kind === "birthday" ? Cake : Award;
 
   return (
-    <article className="group flex min-w-0 items-center gap-3 rounded-xl border border-slate-200 bg-white p-2.5 shadow-[0_4px_14px_-12px_rgba(15,23,42,.35)] transition-all duration-150 hover:-translate-y-0.5 hover:border-orange-200 hover:shadow-md">
-      <div className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-lg border border-orange-200 bg-gradient-to-br from-orange-50 to-white">
-        <span className="text-[15px] font-black leading-none tabular-nums text-[#0B1120]">{date.day}</span>
-        <span className="mt-1 text-[8px] font-extrabold tracking-wider text-orange-700">{date.month}</span>
+    <article className="group flex min-w-0 items-center gap-3 rounded-xl border-2 border-slate-300 bg-white p-3 shadow-[0_4px_14px_-12px_rgba(15,23,42,.35)] transition-all duration-150 hover:-translate-y-0.5 hover:border-orange-400 hover:shadow-md">
+      <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-lg border border-orange-200 bg-gradient-to-br from-orange-50 to-white">
+        <span className="text-[17px] font-black leading-none tabular-nums text-[#0B1120]">{date.day}</span>
+        <span className="mt-1 text-[10px] font-extrabold tracking-wider text-orange-800">{date.month}</span>
       </div>
 
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5">
           <Icon size={11} className="shrink-0 text-orange-600"/>
-          <p className="truncate text-[11px] font-extrabold text-[#0B1120]">{event.fullName}</p>
+          <p className="truncate text-[13px] font-extrabold text-[#0B1120]">{event.fullName}</p>
         </div>
-        <p className="mt-1 truncate text-[9px] font-semibold text-slate-500">
+        <p className="mt-1 truncate text-[11px] font-semibold text-slate-600">
           {event.positionTitle || "LogiStock ekip üyesi"}
         </p>
-        <div className="mt-1.5 flex min-w-0 items-center gap-1.5">
+        <div className="mt-2 flex min-w-0 items-center gap-1.5">
           {badge ? (
-            <span title={badge.title} className={"max-w-full truncate rounded-md border px-2 py-1 text-[8px] font-extrabold " + titleTone(badge.category)}>
+            <span title={badge.title} className={"max-w-full truncate rounded-md border px-2.5 py-1.5 text-[10px] font-extrabold " + titleTone(badge.category)}>
               {badge.title}
             </span>
           ) : (
-            <span className="truncate text-[8px] font-bold text-slate-400">{tone.label}</span>
+            <span className="truncate text-[10px] font-bold text-slate-500">{tone.label}</span>
           )}
         </div>
       </div>
 
-      <span className="shrink-0 rounded-lg border border-orange-200 bg-orange-50 px-2 py-1.5 text-[8px] font-extrabold text-orange-800 tabular-nums">
+      <span className="shrink-0 rounded-lg border border-orange-300 bg-orange-50 px-2.5 py-2 text-[10px] font-extrabold text-orange-900 tabular-nums">
         {event.daysUntil === 0 ? "BUGÜN" : event.daysUntil === 1 ? "YARIN" : event.daysUntil + " GÜN"}
       </span>
     </article>
@@ -344,28 +344,28 @@ export default function UpcomingSpecialDays({
     <section aria-label="Yaklaşan özel günler" className="relative min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="inline-flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-[.14em] text-slate-500">
+          <div className="inline-flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[.12em] text-slate-600">
             <Sparkles size={12} className="text-orange-600"/> Ekip takvimi
           </div>
-          <h2 className="mt-1 text-[16px] font-extrabold tracking-tight text-slate-900">Yaklaşan Özel Günler</h2>
-          <p className="mt-0.5 text-[9px] text-slate-500">Doğum günleri ve ekip yıl dönümleri · Önümüzdeki 90 gün</p>
+          <h2 className="mt-1 text-[19px] font-extrabold tracking-tight text-slate-950">Yaklaşan Özel Günler</h2>
+          <p className="mt-1 text-[12px] text-slate-600">Doğum günleri ve ekip yıl dönümleri · Önümüzdeki 90 gün</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 border border-rose-200 bg-rose-50 px-2.5 py-2 text-[9px] font-bold text-rose-700 rounded-[4px]">
-            <Cake size={12}/><strong className="text-[12px] tabular-nums">{birthdays}</strong> Doğum günü
+          <span className="inline-flex items-center gap-1.5 border border-rose-300 bg-rose-50 px-3 py-2.5 text-[11px] font-bold text-rose-800 rounded-[4px]">
+            <Cake size={12}/><strong className="text-[14px] tabular-nums">{birthdays}</strong> Doğum günü
           </span>
-          <span className="inline-flex items-center gap-1.5 border border-orange-200 bg-orange-50 px-2.5 py-2 text-[9px] font-bold text-orange-800 rounded-[4px]">
-            <Award size={12}/><strong className="text-[12px] tabular-nums">{anniversaries}</strong> Yıl dönümü
+          <span className="inline-flex items-center gap-1.5 border border-orange-300 bg-orange-50 px-3 py-2.5 text-[11px] font-bold text-orange-900 rounded-[4px]">
+            <Award size={12}/><strong className="text-[14px] tabular-nums">{anniversaries}</strong> Yıl dönümü
           </span>
         </div>
       </div>
 
       {hasError ? (
-        <div className="mt-3 flex items-center gap-2 border border-amber-200 bg-amber-50 px-3 py-4 text-[10px] text-amber-800 rounded-[5px]">
+        <div className="mt-3 flex items-center gap-2 rounded-lg border-2 border-amber-400 bg-amber-50 px-4 py-4 text-[12px] font-semibold text-amber-900">
           <CalendarDays size={17}/> Personel takvimi şu an getirilemiyor.
         </div>
       ) : currentEvents.length === 0 ? (
-        <div className="mt-3 flex items-center gap-3 border border-dashed border-slate-200 bg-white px-4 py-6 text-[10px] text-slate-500 rounded-[5px]">
+        <div className="mt-3 flex items-center gap-3 rounded-lg border-2 border-dashed border-slate-400 bg-white px-4 py-6 text-[12px] font-medium text-slate-700">
           <CalendarDays size={18}/> Önümüzdeki 90 gün için kayıtlı özel gün bulunmuyor.
         </div>
       ) : (
@@ -389,19 +389,19 @@ export default function UpcomingSpecialDays({
               />
             ))}
             {!visibleEvents.length && featured && (
-              <div className="flex min-h-24 items-center justify-center border border-dashed border-slate-200 bg-white/70 px-4 text-center text-[10px] text-slate-400 rounded-[5px]">
+              <div className="flex min-h-24 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 bg-white px-4 text-center text-[12px] font-medium text-slate-600">
                 Bu haftanın tek kutlaması. Diğer özel günler yaklaştıkça burada belirecek.
               </div>
             )}
             {currentEvents.length > visibleEvents.length + (featured ? 1 : 0) && (
-              <p className="pt-1 text-right text-[8px] font-semibold text-slate-400">
+              <p className="pt-1 text-right text-[10px] font-semibold text-slate-500">
                 +{currentEvents.length - visibleEvents.length - (featured ? 1 : 0)} diğer özel gün
               </p>
             )}
           </div>
         </div>
       )}
-      <div className="mt-3 flex items-center gap-1.5 text-[8px] font-medium text-slate-400">
+      <div className="mt-3 flex items-center gap-2 text-[10px] font-medium text-slate-600">
         <PackageCheck size={11}/> Kargo, transfer, sayım, depo ve puantaj verileri son 90 günden hesaplanır.
         <span className="ml-auto inline-flex items-center gap-1"><Clock3 size={10}/> Geri sayım günlük güncellenir</span>
       </div>
