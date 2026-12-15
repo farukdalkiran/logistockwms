@@ -251,15 +251,15 @@ export default function TrendyolPlusPage() {
           ? parseMoney(targetDrafts[product.id])
           : product.trendyol_target_net_amount
         : null;
-      const candidateSet = target == null || target < 0 || !cargoSettingsReady ? [] : [
-        ...calculateCandidate("3 Gün", 3, row.commission3, target, row.plusPriceLimit, low, high, chargeAboveFiveThousand) ?? [],
-        ...calculateCandidate("4 Gün", 4, row.commission4, target, row.plusPriceLimit, low, high, chargeAboveFiveThousand) ?? [],
-        ...calculateCandidate("7 Gün / Güncel", 7, row.commission7, target, row.plusPriceLimit, low, high, chargeAboveFiveThousand) ?? [],
-      ];
+      const candidateSet: Candidate[] = target == null || target < 0 || !cargoSettingsReady ? [] : [
+        calculateCandidate("3 Gün", 3, row.commission3, target, row.plusPriceLimit, low, high, chargeAboveFiveThousand),
+        calculateCandidate("4 Gün", 4, row.commission4, target, row.plusPriceLimit, low, high, chargeAboveFiveThousand),
+        calculateCandidate("7 Gün / Güncel", 7, row.commission7, target, row.plusPriceLimit, low, high, chargeAboveFiveThousand),
+      ].filter((candidate): candidate is Candidate => candidate !== null);
       const eligible = candidateSet.filter(candidate => candidate.underCap && candidate.meetsTarget);
       const winner = eligible.sort((a, b) => a.price - b.price || a.rate - b.rate)[0] ?? null;
-      const best = winner || candidateSet.filter(candidate => candidate.underCap)
-        .sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap) || a.price - b.price)[0] ?? null;
+      const best = winner || candidateSet
+        .sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap) || Number(b.underCap) - Number(a.underCap) || a.price - b.price)[0] ?? null;
       return { ...row, product, matchConflict, target, candidates: candidateSet, best, winner };
     });
   }, [products, excelRows, lowCargo, highCargo, chargeAboveFiveThousand, targetDrafts, cargoSettingsReady, lowParsed, highParsed]);
