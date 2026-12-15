@@ -192,8 +192,8 @@ export default function TrendyolPlusPage() {
   const [loadingFile, setLoadingFile] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [lowCargo, setLowCargo] = useState("35");
-  const [highCargo, setHighCargo] = useState("65");
+  const [lowCargo, setLowCargo] = useState("");
+  const [highCargo, setHighCargo] = useState("");
   const [chargeAboveFiveThousand, setChargeAboveFiveThousand] = useState(true);
   const [query, setQuery] = useState("");
   const [tariffFilter, setTariffFilter] = useState<TariffFilter>("all");
@@ -246,7 +246,7 @@ export default function TrendyolPlusPage() {
           ? parseMoney(targetDrafts[product.id])
           : product.trendyol_target_net_amount
         : null;
-      const candidateSet = target == null || target < 0 ? [] : [
+      const candidateSet = target == null || target < 0 || !cargoSettingsReady ? [] : [
         ...calculateCandidate("3 Gün", 3, row.commission3, target, row.plusPriceLimit, low, high, chargeAboveFiveThousand) ?? [],
         ...calculateCandidate("4 Gün", 4, row.commission4, target, row.plusPriceLimit, low, high, chargeAboveFiveThousand) ?? [],
         ...calculateCandidate("7 Gün / Güncel", 7, row.commission7, target, row.plusPriceLimit, low, high, chargeAboveFiveThousand) ?? [],
@@ -404,7 +404,7 @@ export default function TrendyolPlusPage() {
           <div className={styles.info} style={{ marginTop: 11 }}>
             <Info size={13} style={{ display: "inline", verticalAlign: "-2px" }} /> 3 ve 4 günlük oranlar, Excel'deki aynı adlı iki “Plus Komisyon Teklifi” sütununun sırasından alınır. Şablonda ayrıca 7 günlük teklif oranı bulunmadığı için 7 günlük seçenek “Güncel Komisyon” üzerinden simüle edilir. Fiyatlar her zaman aşağı yuvarlanarak 9 ile biter.
           </div>
-          {productsLoading && <div className={styles.message} style={{ marginTop: 10 }}>Ürün kartları ve kayıtlı hedef net tutarlar yükleniyor…</div>}
+          {!cargoSettingsReady && <div className={styles.message + " " + styles.messageError} style={{ marginTop: 10 }}>Hesaplamanın başlaması için 5.000 TL altı kargo tutarını gir; “5.000 TL üzerine kargo hesapla” açıksa üst kargo tutarını da gir.</div>}\n          {productsLoading && <div className={styles.message} style={{ marginTop: 10 }}>Ürün kartları ve kayıtlı hedef net tutarlar yükleniyor…</div>}
           {error && <div className={styles.message + " " + styles.messageError} style={{ marginTop: 10 }}><CircleAlert size={14} style={{ display: "inline", verticalAlign: "-3px" }} /> {error}</div>}
           {message && <div className={styles.message + " " + styles.messageSuccess} style={{ marginTop: 10 }}><CheckCircle2 size={14} style={{ display: "inline", verticalAlign: "-3px" }} /> {message}</div>}
         </div>
