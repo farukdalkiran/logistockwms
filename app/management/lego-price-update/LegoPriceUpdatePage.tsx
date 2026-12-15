@@ -33,6 +33,7 @@ type PreviewRow = ImportRow & {
   product: Product | null;
   conflict: boolean;
   canCreate: boolean;
+  createName: string;
   reason: string;
 };
 type ParseResult = { rows: ImportRow[]; duplicateCount: number };
@@ -201,17 +202,18 @@ export default function LegoPriceUpdatePage() {
       const skuProduct = row.sku ? bySku.get(row.sku) ?? null : null;
       const conflict = Boolean(barcodeProduct && skuProduct && barcodeProduct.id !== skuProduct.id);
       const product = conflict ? null : barcodeProduct || skuProduct;
-      const canCreate = !product && !conflict && Boolean(row.barcode && row.name);
+      const createName = row.name || (newNameDrafts[row.key] ?? "").trim();
+      const canCreate = !product && !conflict && Boolean(row.barcode && createName);
       let reason = "";
       if (row.duplicate) reason = "Dosyada aynı barkod / kod tekrar ediyor; sonraki satır uygulanmayacak.";
       else if (conflict) reason = "Barkod ve stok kodu farklı ürün kartlarına işaret ediyor.";
       else if (row.price == null || row.price < 0) reason = "LEGO fiyatı boş veya geçersiz.";
       else if (product) reason = "Mevcut ürün kartının LEGO net fiyatı güncellenecek.";
-      else if (canCreate) reason = "Ürün kartı bulunamadı; barkod ve ürün adıyla yeni kart açılabilir.";
-      else reason = "Eşleşme yok. Yeni kart için barkod ve ürün adı zorunlu.";
-      return { ...row, product, conflict, canCreate, reason };
+      else if (canCreate) reason = "Yeni ürün kartı açılabilir; barkod ve ürün adı hazır.";
+      else reason = "Yeni ürün kartı için barkod ve ürün adı girilmeli.";
+      return { ...row, product, conflict, canCreate, createName, reason };
     });
-  }, [products, rows]);
+  }, [products, rows, newNameDrafts]);
 
   const filtered = useMemo(() => {
     const value = search.trim().toLocaleLowerCase("tr-TR");
@@ -253,7 +255,7 @@ export default function LegoPriceUpdatePage() {
               .insert({
                 barcode: row.barcode,
                 sku: row.sku || null,
-                name: row.name,
+                name: row.createName,
                 lego_net_price: row.price,
                 is_consumable: false,
                 is_active: true,
@@ -343,7 +345,7 @@ export default function LegoPriceUpdatePage() {
           <input ref={fileRef} type="file" accept=".xlsx,.xls,.xlsm,.csv" hidden onChange={onUpload} />
           <button type="button" className={styles.dropzone} onClick={() => fileRef.current?.click()} disabled={loadingFile}>
             <span className={styles.dropIcon}>{loadingFile ? <LoaderCircle size={21} className="animate-spin" /> : <FileSpreadsheet size={21} />}</span>
-            <span><span className={styles.dropTitle}>{loadingFile ? "Dosya analiz ediliyor…" : "LEGO fiyat Excel dosyasını seç"}</span><span className={styles.dropHint}>{fileName || "Gerekli sütunlar: Barkod veya Ürün Kodu + LEGO Fiyat. Yeni kart açmak için ayrıca Ürün İsmi gerekli."}</span></span>
+            <span><span className={styles.dropTitle}>{loadingFile ? "Dosya analiz ediliyor…" : "LEGO fiyat Excel dosyasını seç"}</span><span className={styles.dropHint}>{fileName || "Gerekli sütunlar: Barkod veya Ürün Kodu + LEGO Fiyat. Eşleşmeyen yeni kartlarda ürün adını önizlemede girebilirsin."}</span></span>
             <ArrowRight size={16} />
           </button>
           {loadingProducts && <div className={styles.message} style={{ marginTop: 9 }}>Ürün kataloğu yükleniyor…</div>}
@@ -374,7 +376,18 @@ export default function LegoPriceUpdatePage() {
             <thead><tr><th>Ürün / kod</th><th>Mevcut LEGO fiyatı</th><th>Excel LEGO fiyatı</th><th>İşlem</th><th>Durum / açıklama</th></tr></thead>
             <tbody>
               {visibleRows.map(row => <tr key={row.key}>
-                <td><div className={styles.productName}>{row.name || row.product?.name || "Ürün adı yok"}</div><div className={styles.productCode}>{row.barcode || "Barkod yok"} · {row.sku || "Stok kodu yok"} · Excel satır {row.rowNumber}</div></td>
+                <td>
+                  <div className={styles.productName}>{row.product?.name || row.createName || "Yeni ürün adı girilmeli"}</div>
+                  {!row.product && !row.conflict && <input
+                    className={styles.inlineInput}
+                    style={{ width: 230, marginTop: 6, textAlign: "left" }}
+                    value={newNameDrafts[row.key] ?? row.name}
+                    onChange={event => setNewNameDrafts(current => ({ ...current, [row.key]: event.target.value }))}
+                    placeholder="Yeni ürün adı (zorunlu)"
+                    aria-label={row.barcode + " için yeni ürün adı"}
+                  />}
+                  <div className={styles.productCode}>{row.barcode || "Barkod yok"} · {row.sku || "Stok kodu yok"} · Excel satır {row.rowNumber}</div>
+                </td>
                 <td className={styles.price}>{money(row.product?.lego_net_price)}</td>
                 <td className={styles.priceHighlight}>{money(row.price)}</td>
                 <td>
