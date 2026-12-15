@@ -300,12 +300,12 @@ export default function TrendyolPlusPage() {
       "Barkod": row.barcode,
       "Satıcı Stok Kodu": row.sku,
       "Hedef Elde Kalacak Tutar": row.target,
-      "Seçilen Tarife": row.winner?.label ?? row.best?.label ?? "Uygun tarife yok",
-      "Komisyon (%)": row.winner?.rate ?? row.best?.rate ?? null,
-      "Önerilen Fiyat": row.winner?.price ?? row.best?.price ?? null,
-      "Kargo": row.winner?.cargo ?? row.best?.cargo ?? null,
-      "Net Elde Kalır": row.winner?.net ?? row.best?.net ?? null,
-      "Hedef Farkı": row.winner?.gap ?? row.best?.gap ?? null,
+      "Seçilen Tarife": row.winner?.label ?? "Uygun değil",
+      "Komisyon (%)": row.winner?.rate ?? null,
+      "Önerilen Fiyat": row.winner?.price ?? null,
+      "Kargo": row.winner?.cargo ?? null,
+      "Net Elde Kalır": row.winner?.net ?? null,
+      "Hedef Farkı": row.winner?.gap ?? null,
       "Durum": row.winner ? "Hedefi karşılıyor" : "Hedef karşılanmıyor / kontrol gerekli",
     }));
     const workbook = XLSX.utils.book_new();
@@ -332,8 +332,8 @@ export default function TrendyolPlusPage() {
       <section className={styles.metrics}>
         <div className={styles.metric}><div className={styles.metricLabel}>Excel ürün satırı</div><div className={styles.metricValue}>{excelRows.length.toLocaleString("tr-TR")}</div><div className={styles.metricHint}>{fileName || "Dosya bekleniyor"}</div></div>
         <div className={styles.metric + " " + styles.metricPurple}><div className={styles.metricLabel}>Hedefi karşılayan</div><div className={styles.metricValue}>{readyCount.toLocaleString("tr-TR")}</div><div className={styles.metricHint}>Üst limit içinde, net hedef tamam</div></div>
-        <div className={styles.metric + " " + styles.metricOrange}><div className={styles.metricLabel}>Hedef tutar eksik</div><div className={styles.metricValue}>{notCoveredCount.toLocaleString("tr-TR")}</div><div className={styles.metricHint}>Tarife veya fiyat limiti yetersiz</div></div>
-        <div className={styles.metric}><div className={styles.metricLabel}>Eşleşmeyen ürün</div><div className={styles.metricValue}>{unmatchedCount.toLocaleString("tr-TR")}</div><div className={styles.metricHint}>{missingTargetCount.toLocaleString("tr-TR")} üründe hedef tutar tanımlı değil</div></div>
+        <div className={styles.metric + " " + styles.metricOrange}><div className={styles.metricLabel}>LEGO fiyatı eksik</div><div className={styles.metricValue}>{notCoveredCount.toLocaleString("tr-TR")}</div><div className={styles.metricHint}>Tarife veya fiyat limiti yetersiz</div></div>
+        <div className={styles.metric}><div className={styles.metricLabel}>Eşleşmeyen ürün</div><div className={styles.metricValue}>{unmatchedCount.toLocaleString("tr-TR")}</div><div className={styles.metricHint}>{missingTargetCount.toLocaleString("tr-TR")} üründe LEGO net fiyatı tanımlı değil</div></div>
       </section>
 
       <section className={styles.panel}>
@@ -409,13 +409,13 @@ export default function TrendyolPlusPage() {
                       .sort((a,b) => Number(b.underCap && b.meetsTarget) - Number(a.underCap && a.meetsTarget) || a.price - b.price)[0];
                     return <td key={days}>{candidate ? <><div className={styles.price}>{percent(candidate.rate)}</div><div className={styles.productCode}>{money(candidate.price)}</div></> : <span className={styles.productCode}>—</span>}</td>;
                   })}
-                  <td>{selected ? <div className={styles.priceHighlight}>{money(selected.price)}</div> : <span>—</span>}{selected && <div className={styles.productCode}>Kargo: {money(selected.cargo)}</div>}</td>
-                  <td>{selected ? <><div className={styles.price}>{money(selected.net)}</div><div className={styles.productCode}>Hedef farkı: {money(selected.gap)}</div></> : "—"}</td>
-                  <td>{selected ? <span className={styles.status}>{selected.label} · %{selected.rate.toLocaleString("tr-TR")}</span> : <span className={styles.status}>Uygun değil</span>}</td>
+                  <td>{row.winner ? <div className={styles.priceHighlight}>{money(row.winner.price)}</div> : <span>—</span>}{row.winner && <div className={styles.productCode}>Kargo: {money(row.winner.cargo)}</div>}</td>
+                  <td>{row.winner ? <><div className={styles.price}>{money(row.winner.net)}</div><div className={styles.productCode}>Hedef farkı: {money(row.winner.gap)}</div></> : "—"}</td>
+                  <td>{row.winner ? <span className={styles.status}>{row.winner.label} · %{row.winner.rate.toLocaleString("tr-TR")}</span> : <span className={styles.status + " " + styles.statusBad}>Uygun değil</span>}</td>
                   <td>
                     {row.winner ? <span className={styles.status + " " + styles.statusGood}><CheckCircle2 size={11} /> Kurtarıyor</span>
                       : row.product && row.target == null ? <span className={styles.status + " " + styles.statusWarn}>Hedef girilmeli</span>
-                      : selected ? <span className={styles.status + " " + styles.statusBad}><ArrowDownRight size={11} /> {selected.underCap ? money(Math.abs(selected.gap)) + " eksik" : "Üst limit aşıldı"}</span>
+                      : selected ? <span className={styles.status + " " + styles.statusBad}><ArrowDownRight size={11} /> Uygun değil · {selected.underCap ? money(Math.abs(selected.gap)) + " eksik" : "Üst limit aşıldı"}</span>
                       : <span className={styles.status + " " + styles.statusBad}>Tarife yok</span>}
                   </td>
                 </tr>;
