@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import Link from "next/link";
 import * as XLSX from "xlsx";
 import {
-  AlertCircle, ArrowRight, CheckCircle2, CircleAlert, Download,
+  ArrowRight, CheckCircle2, CircleAlert, Download,
   FileSpreadsheet, LoaderCircle, PackagePlus, PackageSearch, Search,
   ShieldCheck, UploadCloud, WandSparkles,
 } from "lucide-react";
