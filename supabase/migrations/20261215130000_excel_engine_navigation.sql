@@ -1,6 +1,16 @@
 -- Centralize the three Excel workflows beneath one top-level navigation folder.
 -- Keep old URLs registered as hidden, permission-checked aliases so bookmarked links redirect safely.
 
+-- Shift the existing top-level modules only on the first application.
+UPDATE public.system_modules
+SET sort_order = sort_order + 1
+WHERE parent_id IS NULL
+  AND id <> 'legacy_excel_redirects'
+  AND sort_order >= 3
+  AND NOT EXISTS (
+    SELECT 1 FROM public.system_modules WHERE id = 'excel_engine'
+  );
+
 INSERT INTO public.system_modules
   (id, name, path, parent_id, sort_order, is_active, icon)
 VALUES
@@ -13,13 +23,6 @@ ON CONFLICT (id) DO UPDATE SET
   sort_order = EXCLUDED.sort_order,
   is_active = EXCLUDED.is_active,
   icon = EXCLUDED.icon;
-
-UPDATE public.system_modules
-SET sort_order = sort_order + 1
-WHERE parent_id IS NULL
-  AND id <> 'excel_engine'
-  AND id <> 'legacy_excel_redirects'
-  AND sort_order >= 3;
 
 INSERT INTO public.system_modules
   (id, name, path, parent_id, sort_order, is_active, icon)
