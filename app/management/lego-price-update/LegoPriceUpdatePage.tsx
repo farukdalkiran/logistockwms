@@ -202,7 +202,7 @@ export default function LegoPriceUpdatePage() {
       const skuProduct = row.sku ? bySku.get(row.sku) ?? null : null;
       const conflict = Boolean(barcodeProduct && skuProduct && barcodeProduct.id !== skuProduct.id);
       const product = conflict ? null : barcodeProduct || skuProduct;
-      const createName = row.name || (newNameDrafts[row.key] ?? "").trim();
+      const createName = (newNameDrafts[row.key] ?? row.name).trim();
       const canCreate = !product && !conflict && Boolean(row.barcode && createName);
       let reason = "";
       if (row.duplicate) reason = "Dosyada aynı barkod / kod tekrar ediyor; sonraki satır uygulanmayacak.";
