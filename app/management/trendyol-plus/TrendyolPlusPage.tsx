@@ -259,7 +259,7 @@ export default function TrendyolPlusPage() {
       const eligible = candidateSet.filter(candidate => candidate.underCap && candidate.meetsTarget);
       const winner = eligible.sort((a, b) => a.price - b.price || a.rate - b.rate)[0] ?? null;
       const best = winner || candidateSet
-        .sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap) || Number(b.underCap) - Number(a.underCap) || a.price - b.price)[0] ?? null;
+        .sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap) || Number(b.underCap) - Number(a.underCap) || a.price - b.price)[0] || null;
       return { ...row, product, matchConflict, target, candidates: candidateSet, best, winner };
     });
   }, [products, excelRows, lowCargo, highCargo, chargeAboveFiveThousand, targetDrafts, cargoSettingsReady, lowParsed, highParsed]);
