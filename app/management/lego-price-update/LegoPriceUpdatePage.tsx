@@ -161,6 +161,7 @@ export default function LegoPriceUpdatePage() {
     event.target.value = "";
     if (!file) return;
     setLoadingFile(true);
+    setLoadingProducts(true);
     setError("");
     setMessage("");
     try {
@@ -188,6 +189,7 @@ export default function LegoPriceUpdatePage() {
       setError(uploadError instanceof Error ? uploadError.message : "Dosya okunamadı.");
     } finally {
       setLoadingFile(false);
+      setLoadingProducts(false);
     }
   }
 
