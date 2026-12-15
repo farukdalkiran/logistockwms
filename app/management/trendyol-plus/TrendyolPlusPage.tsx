@@ -17,7 +17,6 @@ type Product = {
   sku: string | null;
   name: string;
   lego_net_price: number | null;
-  trendyol_target_net_amount: number | null;
 };
 type ExcelProduct = {
   key: string;
@@ -78,9 +77,10 @@ function percent(value: number | null) {
 function code(value: unknown) {
   return String(value ?? "").trim().replace(/\s+/g, "").toLocaleUpperCase("tr-TR");
 }
-function floorToNine(value: number) {
+function ceilToNine(value: number) {
   if (!Number.isFinite(value) || value <= 0) return 0;
-  return Math.max(0, Math.floor((Math.floor(value * 100) / 100 - 9) / 10) * 10 + 9);
+  // Hedef net tutarı koruyan en düşük, sonu 9 ile biten satış fiyatı.
+  return Math.ceil((Math.ceil(value * 100) / 100 - 9) / 10) * 10 + 9;
 }
 function headerIndex(headers: string[], exact: string) {
   const wanted = normalise(exact);
@@ -149,7 +149,7 @@ function calculateCandidate(
   const seen = new Set<number>();
   const candidates: Candidate[] = [];
   for (const fee of possibleFees) {
-    const price = floorToNine((target + fee) / (1 - rate / 100));
+    const price = ceilToNine((target + fee) / (1 - rate / 100));
     if (price <= 0 || seen.has(price)) continue;
     seen.add(price);
     const appliedCargo = price > 5000
@@ -198,8 +198,6 @@ export default function TrendyolPlusPage() {
   const [query, setQuery] = useState("");
   const [tariffFilter, setTariffFilter] = useState<TariffFilter>("all");
   const [page, setPage] = useState(1);
-  const [targetDrafts, setTargetDrafts] = useState<Record<string, string>>({});
-  const [savingTarget, setSavingTarget] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -211,7 +209,7 @@ export default function TrendyolPlusPage() {
         const pageSize = 1000;
         while (true) {
           const { data, error } = await supabase.from("products")
-            .select("id,barcode,sku,name,lego_net_price,trendyol_target_net_amount")
+            .select("id,barcode,sku,name,lego_net_price")
             .order("id", { ascending: true })
             .range(from, from + pageSize - 1);
           if (error) throw error;
@@ -246,11 +244,7 @@ export default function TrendyolPlusPage() {
       const skuProduct = row.sku ? bySku.get(row.sku) ?? null : null;
       const matchConflict = Boolean(barcodeProduct && skuProduct && barcodeProduct.id !== skuProduct.id);
       const product = matchConflict ? null : barcodeProduct || skuProduct;
-      const target = product
-        ? targetDrafts[product.id] !== undefined
-          ? parseMoney(targetDrafts[product.id])
-          : product.trendyol_target_net_amount
-        : null;
+      const target = product ? product.lego_net_price : null;
       const candidateSet: Candidate[] = target == null || target < 0 || !cargoSettingsReady ? [] : [
         calculateCandidate("3 Gün", 3, row.commission3, target, row.plusPriceLimit, low, high, chargeAboveFiveThousand),
         calculateCandidate("4 Gün", 4, row.commission4, target, row.plusPriceLimit, low, high, chargeAboveFiveThousand),
@@ -262,7 +256,7 @@ export default function TrendyolPlusPage() {
         .sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap) || Number(b.underCap) - Number(a.underCap) || a.price - b.price)[0] || null;
       return { ...row, product, matchConflict, target, candidates: candidateSet, best, winner };
     });
-  }, [products, excelRows, lowCargo, highCargo, chargeAboveFiveThousand, targetDrafts, cargoSettingsReady, lowParsed, highParsed]);
+  }, [products, excelRows, lowCargo, highCargo, chargeAboveFiveThousand, cargoSettingsReady, lowParsed, highParsed]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase("tr-TR");
@@ -270,7 +264,7 @@ export default function TrendyolPlusPage() {
       if (tariffFilter !== "all" && String(row.winner?.days ?? row.best?.days ?? "") !== tariffFilter) return false;
       return !q || [row.name, row.barcode, row.sku, row.product?.name ?? ""]
         .some(value => value.toLocaleLowerCase("tr-TR").includes(q));
-    });
+    }).sort((a, b) => Number(Boolean(b.winner)) - Number(Boolean(a.winner)));
   }, [calculated, query, tariffFilter]);
   useEffect(() => setPage(1), [query, tariffFilter, excelRows.length]);
 
@@ -292,45 +286,11 @@ export default function TrendyolPlusPage() {
       const rows = await parseWorkbook(file);
       setExcelRows(rows);
       setFileName(file.name);
-      setTargetDrafts({});
       setMessage(rows.length.toLocaleString("tr-TR") + " satır okundu. Ürün kartları barkod ve satıcı stok koduyla eşleştirildi.");
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "Excel dosyası okunamadı.");
     } finally {
       setLoadingFile(false);
-    }
-  }
-
-  async function saveTarget(product: Product) {
-    const raw = targetDrafts[product.id];
-    const value = raw == null ? product.trendyol_target_net_amount : parseMoney(raw);
-    if (raw != null && value == null) {
-      setError(product.name + " için hedef tutar sayı olarak girilmeli.");
-      return;
-    }
-    if (value != null && value < 0) {
-      setError("Hedef tutar negatif olamaz.");
-      return;
-    }
-    setSavingTarget(product.id);
-    setError("");
-    try {
-      const { error: updateError } = await supabase.from("products")
-        .update({ trendyol_target_net_amount: value })
-        .eq("id", product.id);
-      if (updateError) throw updateError;
-      setProducts(current => current.map(item => item.id === product.id
-        ? { ...item, trendyol_target_net_amount: value } : item));
-      setTargetDrafts(current => {
-        const next = { ...current };
-        delete next[product.id];
-        return next;
-      });
-      setMessage(product.name + " için hedef elde kalacak tutar kaydedildi.");
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Hedef tutar kaydedilemedi.");
-    } finally {
-      setSavingTarget(null);
     }
   }
 
@@ -407,7 +367,7 @@ export default function TrendyolPlusPage() {
             </div>
           </div>
           <div className={styles.info} style={{ marginTop: 11 }}>
-            <Info size={13} style={{ display: "inline", verticalAlign: "-2px" }} /> 3 ve 4 günlük oranlar, Excel'deki aynı adlı iki “Plus Komisyon Teklifi” sütununun sırasından alınır. Şablonda ayrıca 7 günlük teklif oranı bulunmadığı için 7 günlük seçenek “Güncel Komisyon” üzerinden simüle edilir. Fiyatlar her zaman aşağı yuvarlanarak 9 ile biter.
+            <Info size={13} style={{ display: "inline", verticalAlign: "-2px" }} /> 3 ve 4 günlük oranlar, Excel'deki aynı adlı iki “Plus Komisyon Teklifi” sütununun sırasından alınır. Şablonda ayrıca 7 günlük teklif oranı bulunmadığı için 7 günlük seçenek “Güncel Komisyon” üzerinden simüle edilir. Hedef net tutarı korumak için fiyat, sonu 9 ile bitecek en düşük üst değere yuvarlanır.
           </div>
           {!cargoSettingsReady && <div className={styles.message + " " + styles.messageError} style={{ marginTop: 10 }}>Hesaplamanın başlaması için 5.000 TL altı kargo tutarını gir; “5.000 TL üzerine kargo hesapla” açıksa üst kargo tutarını da gir.</div>}
           {productsLoading && <div className={styles.message} style={{ marginTop: 10 }}>Ürün kartları ve kayıtlı hedef net tutarlar yükleniyor…</div>}
@@ -418,7 +378,7 @@ export default function TrendyolPlusPage() {
 
       <section className={styles.panel}>
         <div className={styles.panelHead}>
-          <div><div className={styles.panelTitle}><Settings2 size={16} /> Hedef net tutar ve fiyat simülasyonu</div><div className={styles.panelSub}>Hedef tutar ürün kartındaki ayrı alanda saklanır; LEGO alış fiyatı ile karıştırılmaz.</div></div>
+          <div><div className={styles.panelTitle}><Settings2 size={16} /> Hedef net tutar ve fiyat simülasyonu</div><div className={styles.panelSub}>Hedef elde kalacak tutar, ürün kartındaki LEGO net fiyatından otomatik alınır.</div></div>
           <button className={styles.button} type="button" onClick={exportResults} disabled={!calculated.length}><Download size={14} /> Excel çıktısı</button>
         </div>
         <div className={styles.toolbar}>
@@ -432,8 +392,6 @@ export default function TrendyolPlusPage() {
             </tr></thead>
             <tbody>
               {visible.map(row => {
-                const draft = row.product ? targetDrafts[row.product.id] : undefined;
-                const saving = row.product?.id === savingTarget;
                 const selected = row.winner || row.best;
                 return <tr key={row.key}>
                   <td>
@@ -442,15 +400,9 @@ export default function TrendyolPlusPage() {
                     {row.matchConflict ? <span className={styles.status + " " + styles.statusBad}>Barkod / SKU çakışıyor</span> : row.product ? <span className={styles.status + " " + styles.statusGood}>Ürün kartı eşleşti</span> : <span className={styles.status + " " + styles.statusWarn}>Ürün kartı bulunamadı</span>}
                   </td>
                   <td>
-                    {row.product ? <div className={styles.rowActions}>
-                      <input className={styles.inlineInput} type="text" inputMode="decimal"
-                        value={draft !== undefined ? draft : row.product.trendyol_target_net_amount ?? ""}
-                        placeholder="Hedef tutar"
-                        onChange={e => setTargetDrafts(current => ({ ...current, [row.product!.id]: e.target.value }))} />
-                      <button type="button" className={styles.button} disabled={saving || draft === undefined}
-                        onClick={() => saveTarget(row.product!)}>{saving ? <LoaderCircle size={12} className="animate-spin" /> : "Kaydet"}</button>
-                    </div> : <span className={styles.status}>Eşleştirme gerekli</span>}
-                    <div className={styles.productCode}>{money(row.target)}</div>
+                    {row.product ? <div className={styles.priceHighlight}>{money(row.target)}</div>
+                      : <span className={styles.status}>Eşleştirme gerekli</span>}
+                    <div className={styles.productCode}>{row.product ? "LEGO net fiyatı" : "Ürün kartı bulunamadı"}</div>
                   </td>
                   {[3,4,7].map(days => {
                     const candidate = row.candidates.filter(item => item.days === days)
@@ -482,7 +434,7 @@ export default function TrendyolPlusPage() {
       </section>
 
       <div className={styles.notice}>
-        <strong>Hesaplama notu:</strong> Net elde kalır tutarı = önerilen satış fiyatı − komisyon − seçilen kargo bedeli. “Kurtarıyor” etiketi yalnızca net tutar hedefini ve Excel'deki Plus fiyat üst limitini aynı anda karşılayan tarifeye verilir. Aşağı yuvarlama nedeniyle hedefin altında kalan fark ayrıca gösterilir; otomatik fiyat veya ürün kartı güncellemesi yapılmaz.
+        <strong>Hesaplama notu:</strong> Hedef elde kalacak tutar doğrudan ürün kartındaki <code>lego_net_price</code> alanından alınır. Satış fiyatı üzerinden komisyon hesaplanır ve kargo bedeli düşülür. Hedef net tutarı sağlayan en düşük, sonu 9 ile biten fiyat seçilir; bu fiyat Excel'deki Plus fiyat üst limitini aşarsa tarife uygun sayılmaz. Otomatik ürün veya satış fiyatı güncellemesi yapılmaz.
       </div>
     </div>
   );
