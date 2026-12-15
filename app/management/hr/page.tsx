@@ -118,9 +118,9 @@ export default async function HRManagementPage() {
 
   return (
     <main className="space-y-4 pb-12">
-      <section className="relative isolate overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-br from-[#fff9f6] via-white to-[#f2f7ff] shadow-[0_16px_40px_-32px_rgba(15,23,42,.5)]">
+      <section className="relative isolate overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-br from-[#fff8f1] via-white to-[#f8f5ff] shadow-[0_16px_40px_-32px_rgba(15,23,42,.5)]">
         <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-amber-200/35 blur-3xl motion-safe:animate-pulse"/>
-        <div className="pointer-events-none absolute -bottom-20 left-1/3 h-52 w-52 rounded-full bg-sky-200/30 blur-3xl motion-safe:animate-pulse [animation-delay:1.2s]"/>
+        <div className="pointer-events-none absolute -bottom-20 left-1/3 h-52 w-52 rounded-full bg-[#AD46FF]/10 blur-3xl motion-safe:animate-pulse [animation-delay:1.2s]"/>
         <div className="relative p-4 sm:p-5 lg:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
