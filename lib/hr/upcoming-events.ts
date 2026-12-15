@@ -65,20 +65,37 @@ export function getEmployeeFunTitle(
   const lateRate = attendanceEntries ? lateEntries / attendanceEntries : 0;
   const number = (value: number) => new Intl.NumberFormat("tr-TR").format(value);
 
-  // Kullanıcının özellikle belirlediği ekip içi özel ünvanlar.
-  if (employeeId === "39760") {
-    return {
+  // Kişiye özel ünvanlar dinamik performans rozetlerinden daima önceliklidir.
+  const fixedTitles: Record<string, EmployeeFunTitle> = {
+    "39760": {
       title: "Boss",
       detail: "Sistemin sahibi. LogiStock'un kontrol merkezi.",
       category: "special",
-    };
-  }
-  if (employeeId === "10294") {
-    return {
+    },
+    "10294": {
       title: "LEGO İstihbarat Teşkilatı",
-      detail: "Ekip içi ajanlık mizahı; LEGO gündemini herkesten önce koklar.",
+      detail: "Bilgi sızdırma ve ajanlık faaliyetleriyle tanınır.",
       category: "special",
-    };
+    },
+    "77242": {
+      title: "Ex Amir",
+      detail: "Eski amirlik dönemiyle anılır; saha tecrübesi yerinde.",
+      category: "special",
+    },
+    "18904": {
+      title: "Transfer Komutanı",
+      detail: "Transfer operasyonlarının saha komutanı.",
+      category: "inventory",
+    },
+    "10365": {
+      title: "Has Lojistikçi",
+      detail: "Depo ve sevkiyat operasyonlarının gediklisi.",
+      category: "cargo",
+    },
+  };
+
+  if (employeeId && fixedTitles[employeeId]) {
+    return fixedTitles[employeeId];
   }
   if (employeeId && NO_EXTRA_TITLE_EMPLOYEE_IDS.has(employeeId)) {
     return null;
@@ -153,7 +170,7 @@ export function getEmployeeFunTitle(
     return { title: "Depo Ustası", detail: title, category: "role" };
   }
   if (normalized.includes("depo")) {
-    return { title: "Depo Ninja", detail: title, category: "role" };
+    return null;
   }
   return {
     title: title || "Ekip Oyuncusu",
