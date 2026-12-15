@@ -231,11 +231,16 @@ export default function TrendyolPlusPage() {
     return () => { active = false; };
   }, []);
 
+  const lowParsed = parseMoney(lowCargo);
+  const highParsed = parseMoney(highCargo);
+  const cargoSettingsReady = lowParsed != null && lowParsed >= 0
+    && (!chargeAboveFiveThousand || (highParsed != null && highParsed >= 0));
+
   const calculated = useMemo<ResultRow[]>(() => {
     const byBarcode = new Map(products.map(product => [code(product.barcode), product]));
     const bySku = new Map(products.filter(product => product.sku).map(product => [code(product.sku), product]));
-    const low = Math.max(0, parseMoney(lowCargo) ?? 0);
-    const high = Math.max(0, parseMoney(highCargo) ?? 0);
+    const low = Math.max(0, lowParsed ?? 0);
+    const high = Math.max(0, highParsed ?? 0);
     return excelRows.map(row => {
       const barcodeProduct = row.barcode ? byBarcode.get(row.barcode) ?? null : null;
       const skuProduct = row.sku ? bySku.get(row.sku) ?? null : null;
