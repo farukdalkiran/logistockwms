@@ -1,11 +1,9 @@
-import type { Metadata } from "next";
-import HamurlabsTransferPlanner from "./_components/HamurlabsTransferPlanner";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "HamurLabs Transfer Planlama | LogiStock WMS",
-  description: "Merkez Depo - Online Depo Excel stok karşılaştırması ve onaylı transfer dosyaları.",
+export const metadata = {
+  title: "HamurLabs Transfer Planlayıcı | LogiStock WMS",
 };
 
-export default function HamurlabsTransferPage() {
-  return <HamurlabsTransferPlanner />;
+export default function LegacyRouteRedirect() {
+  redirect("/management/excel-motoru/hamurlabs-transfer");
 }
