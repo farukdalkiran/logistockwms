@@ -257,7 +257,7 @@ export default function TrendyolPlusPage() {
         .sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap) || a.price - b.price)[0] ?? null;
       return { ...row, product, matchConflict, target, candidates: candidateSet, best, winner };
     });
-  }, [products, excelRows, lowCargo, highCargo, chargeAboveFiveThousand, targetDrafts]);
+  }, [products, excelRows, lowCargo, highCargo, chargeAboveFiveThousand, targetDrafts, cargoSettingsReady, lowParsed, highParsed]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase("tr-TR");
