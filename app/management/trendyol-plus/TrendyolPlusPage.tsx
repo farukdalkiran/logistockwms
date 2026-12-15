@@ -251,7 +251,11 @@ export default function TrendyolPlusPage() {
         calculateCandidate("7 Gün / Güncel", 7, row.commission7, target, row.plusPriceLimit, low, high, chargeAboveFiveThousand),
       ].filter((candidate): candidate is Candidate => candidate !== null);
       const eligible = candidateSet.filter(candidate => candidate.underCap && candidate.meetsTarget);
-      const winner = eligible.sort((a, b) => a.price - b.price || a.rate - b.rate)[0] ?? null;
+      // Tarife önceliği: önce 3 gün, sonra 4 gün, en son 7 gün.
+      // Aynı tarifede en düşük fiyatı değil, tarifeye uygun ilk seçeneği kullan.
+      const winner = ([3, 4, 7] as const)
+        .map(days => eligible.find(candidate => candidate.days === days))
+        .find((candidate): candidate is Candidate => candidate !== undefined) ?? null;
       const best = winner || candidateSet
         .sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap) || Number(b.underCap) - Number(a.underCap) || a.price - b.price)[0] || null;
       return { ...row, product, matchConflict, target, candidates: candidateSet, best, winner };
