@@ -409,7 +409,8 @@ export default function TrendyolPlusPage() {
           <div className={styles.info} style={{ marginTop: 11 }}>
             <Info size={13} style={{ display: "inline", verticalAlign: "-2px" }} /> 3 ve 4 günlük oranlar, Excel'deki aynı adlı iki “Plus Komisyon Teklifi” sütununun sırasından alınır. Şablonda ayrıca 7 günlük teklif oranı bulunmadığı için 7 günlük seçenek “Güncel Komisyon” üzerinden simüle edilir. Fiyatlar her zaman aşağı yuvarlanarak 9 ile biter.
           </div>
-          {!cargoSettingsReady && <div className={styles.message + " " + styles.messageError} style={{ marginTop: 10 }}>Hesaplamanın başlaması için 5.000 TL altı kargo tutarını gir; “5.000 TL üzerine kargo hesapla” açıksa üst kargo tutarını da gir.</div>}\n          {productsLoading && <div className={styles.message} style={{ marginTop: 10 }}>Ürün kartları ve kayıtlı hedef net tutarlar yükleniyor…</div>}
+          {!cargoSettingsReady && <div className={styles.message + " " + styles.messageError} style={{ marginTop: 10 }}>Hesaplamanın başlaması için 5.000 TL altı kargo tutarını gir; “5.000 TL üzerine kargo hesapla” açıksa üst kargo tutarını da gir.</div>}
+          {productsLoading && <div className={styles.message} style={{ marginTop: 10 }}>Ürün kartları ve kayıtlı hedef net tutarlar yükleniyor…</div>}
           {error && <div className={styles.message + " " + styles.messageError} style={{ marginTop: 10 }}><CircleAlert size={14} style={{ display: "inline", verticalAlign: "-3px" }} /> {error}</div>}
           {message && <div className={styles.message + " " + styles.messageSuccess} style={{ marginTop: 10 }}><CheckCircle2 size={14} style={{ display: "inline", verticalAlign: "-3px" }} /> {message}</div>}
         </div>

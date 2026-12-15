@@ -130,7 +130,9 @@ export default function LegoPriceUpdatePage() {
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [duplicateCount, setDuplicateCount] = useState(0);\n  const [page, setPage] = useState(1);\n  const pageSize = 50;
+  const [duplicateCount, setDuplicateCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageSize = 50;
 
   async function loadProducts() {
     setLoadingProducts(true);
