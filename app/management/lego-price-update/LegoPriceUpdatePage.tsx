@@ -123,6 +123,7 @@ export default function LegoPriceUpdatePage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [rows, setRows] = useState<ImportRow[]>([]);
+  const [newNameDrafts, setNewNameDrafts] = useState<Record<string, string>>({});
   const [fileName, setFileName] = useState("");
   const [loadingFile, setLoadingFile] = useState(false);
   const [loadingProducts, setLoadingProducts] = useState(false);
