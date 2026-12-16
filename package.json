@@ -21,13 +21,12 @@
     "lint": "eslint",
 
     "test:missing-part-email": "node --experimental-strip-types --test tests/missing-part-email.test.mjs tests/cargo-contact.test.mjs",
+
     "test:sarf-catalog": "node --test tests/sarf-catalog.test.mjs"
 
   },
 
   "dependencies": {
-
-    "@google/generative-ai": "^0.24.1",
 
     "@supabase/ssr": "^0.10.3",
 
@@ -37,8 +36,6 @@
 
     "clsx": "^2.1.1",
 
-    "date-fns": "^4.1.0",
-
     "html-to-image": "^1.11.13",
 
     "html5-qrcode": "^2.3.8",
@@ -46,8 +43,6 @@
     "lucide-react": "^1.12.0",
 
     "next": "16.2.4",
-
-    "puppeteer": "^25.11.0",
 
     "qrcode.react": "^4.2.0",
 
@@ -57,17 +52,11 @@
 
     "react-hot-toast": "^2.6.0",
 
-    "react-toastify": "^11.1.0",
-
     "recharts": "^3.10.1",
 
     "tailwind-merge": "^3.5.0",
 
-    "tesseract.js": "^7.0.0",
-
-    "xlsx": "^0.18.5",
-
-    "xlsx-js-style": "^1.2.0"
+    "xlsx": "^0.18.5"
 
   },
 

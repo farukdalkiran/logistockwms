@@ -23,25 +23,7 @@ export async function proxy(req: NextRequest) {
   }
 
   // ==========================================
-  // 2. SAHA PERSONELİ (PORTAL) ZIRHI VE BYPASS
-  // ==========================================
-  // Bu rotalar Supabase Auth duvarına girmeden kendi çereziyle (wms_portal_session) çalışır.
-  if (path.startsWith("/portal")) {
-    if (path === "/portal/login") {
-      return res; // Login sayfasına erişim serbest
-    }
-
-    // Portal ana sayfasına çerezsiz girmeye çalışanları portal login'e at
-    const portalSession = req.cookies.get("wms_portal_session");
-    if (!portalSession) {
-      return NextResponse.redirect(new URL("/portal/login", req.url));
-    }
-    
-    return res; // Çerezi varsa Supabase kontrolüne sokmadan doğrudan içeri al
-  }
-
-  // ==========================================
-  // 3. YÖNETİCİ / MERKEZ KADRO SUPABASE ZIRHI
+  // 2. YÖNETİCİ / MERKEZ KADRO SUPABASE ZIRHI
   // ==========================================
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

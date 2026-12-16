@@ -17,8 +17,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import * as XLSX from "xlsx";
-import { ToastContainer, toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
+import toast from "react-hot-toast";
 
 type ProfileData = {
   id: string;
@@ -157,7 +156,7 @@ export default function HRReportsPage() {
         if (error) throw error;
 
         if (!records || records.length === 0) {
-          toast.info("Bu döneme ait puantaj kaydı bulunamadı.");
+          toast("Bu döneme ait puantaj kaydı bulunamadı.");
           setIsFetching(false);
           return;
         }
@@ -222,7 +221,7 @@ export default function HRReportsPage() {
         if (error) throw error;
 
         if (!records || records.length === 0) {
-          toast.info("Seçili güne ait hareket yok.");
+          toast("Seçili güne ait hareket yok.");
         } else {
           setDailyData(records);
           toast.success(
@@ -462,15 +461,6 @@ export default function HRReportsPage() {
 
   return (
     <div className="w-full min-h-screen bg-slate-50 text-slate-800 font-['Quicksand']">
-      <ToastContainer
-        position="bottom-right"
-        theme="dark"
-        hideProgressBar
-        autoClose={3000}
-        closeButton={false}
-        toastClassName="rounded-none border border-slate-700 text-sm font-bold tracking-wider"
-      />
-
       {/* HEADER */}
       <header className="bg-[#0F172A] border-b-[3px] border-[#dc3545]">
         <div className="w-full px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
