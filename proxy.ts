@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { TERMINAL_SESSION_COOKIE, verifyTerminalSessionToken } from "@/lib/terminal-session-token";
 
 export async function proxy(req: NextRequest) {
   let res = NextResponse.next({
@@ -121,13 +122,34 @@ export async function proxy(req: NextRequest) {
       }
     }
 
-    // C. ESKİ TERMİNAL ZIRHI (Şu anki operasyonda kullanılmaya devam edebilir)
-    if (path.startsWith("/terminal")) {
+    // C. TERMİNAL ZIRHI
+    // Personel kimliği yalnızca sunucunun imzaladığı httpOnly çerezden gelir.
+    // URL'deki empId sadece görüntüleme/geri uyumluluk içindir ve çerezle eşleşmek zorundadır.
+    if (path === "/terminal" || path.startsWith("/terminal/")) {
       if (path === "/terminal/login") {
         return res;
       }
-      if (!req.nextUrl.searchParams.has("empId")) {
-        return NextResponse.redirect(new URL("/terminal/login", req.url));
+
+      const terminalSession = verifyTerminalSessionToken(
+        req.cookies.get(TERMINAL_SESSION_COOKIE)?.value
+      );
+      const urlEmpId = req.nextUrl.searchParams.get("empId");
+      const valid =
+        terminalSession !== null &&
+        terminalSession.uid === user.id &&
+        urlEmpId === terminalSession.eid;
+
+      if (!valid) {
+        const loginUrl = new URL("/terminal/login", req.url);
+        // Çerezi olan ama geçersiz/uyuşmayan oturumlara açıklama göster.
+        if (req.cookies.has(TERMINAL_SESSION_COOKIE) || urlEmpId) loginUrl.searchParams.set("blocked", "1");
+        const denied = NextResponse.redirect(loginUrl);
+        res.cookies.getAll().forEach((cookie) => denied.cookies.set(cookie));
+        if (terminalSession === null || terminalSession.uid !== user.id) {
+          denied.cookies.delete(TERMINAL_SESSION_COOKIE);
+        }
+        denied.headers.set("Cache-Control", "private, no-store");
+        return denied;
       }
     }
   }

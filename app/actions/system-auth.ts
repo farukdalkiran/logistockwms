@@ -2,6 +2,7 @@
 "use server";
 
 import { createClient } from "@supabase/supabase-js";
+import { requireTerminalSession } from "@/lib/terminal-employee-access";
 
 // RLS kalkanını delen Admin İstemcisi
 const supabaseAdmin = createClient(
@@ -33,6 +34,7 @@ export async function getRolePermissionsServer(roleCode: string) {
 // 2. Terminal İçin Şube ve Raf Çözücü (Zero-Latency)
 export async function initTerminalSessionServer(empId: string) {
   try {
+    await requireTerminalSession(supabaseAdmin, { employeeId: empId });
     const { data: empData, error: empError } = await supabaseAdmin
       .from("employees")
       .select("branch_id, full_name, is_active")

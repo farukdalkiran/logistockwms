@@ -45,6 +45,8 @@ jobs:
         run: node --experimental-strip-types --test tests/hamurlabs-transfer.test.mjs
       - name: Transfer count Excel regression
         run: node --experimental-strip-types --test tests/transfer-count-excel.test.mjs
+      - name: Terminal session token regression
+        run: node --experimental-strip-types --test tests/terminal-session-token.test.mjs
       - name: TypeScript
         run: npx tsc --noEmit
       - name: Next.js build

@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@supabase/supabase-js";
-import { assertActiveTerminalEmployee } from "@/lib/terminal-employee-access";
+import { assertActiveTerminalEmployee, requireTerminalSession } from "@/lib/terminal-employee-access";
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -14,6 +14,7 @@ export async function processPutawayServer(payload: {
   quantity: number; empId: string; productDetails: any;
 }) {
   try {
+    await requireTerminalSession(supabaseAdmin, { employeeId: payload.empId, branchId: payload.branchId });
     await assertActiveTerminalEmployee(supabaseAdmin, payload.empId, payload.branchId);
     const { data: existingStocks, error: fetchErr } = await supabaseAdmin
       .from("stocks").select("id, quantity")
@@ -62,6 +63,7 @@ export async function processPickingServer(payload: {
   quantity: number; empId: string; productDetails: any; reasonDetails?: string | null;
 }) {
   try {
+    await requireTerminalSession(supabaseAdmin, { employeeId: payload.empId, branchId: payload.branchId });
     await assertActiveTerminalEmployee(supabaseAdmin, payload.empId, payload.branchId);
     // 1. İlgili raftaki tüm kopya stokları çek
     const { data: stocks, error: fetchErr } = await supabaseAdmin

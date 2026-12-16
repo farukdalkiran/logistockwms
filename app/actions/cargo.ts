@@ -2,7 +2,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
-import { assertActiveTerminalEmployee } from "@/lib/terminal-employee-access";
+import { assertActiveTerminalEmployee, requireTerminalSession } from "@/lib/terminal-employee-access";
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -11,7 +11,7 @@ const supabaseAdmin = createClient(
 
 export async function getEmployeeBranchServer(empId: string) {
   try {
-    const employee = await assertActiveTerminalEmployee(supabaseAdmin, empId);
+    const { employee } = await requireTerminalSession(supabaseAdmin, { employeeId: empId });
     return { success: true, branchId: employee.branch_id };
   } catch (err: any) {
     return { success: false, error: err instanceof Error ? err.message : "Şube bilgisi alınamadı." };
@@ -21,6 +21,7 @@ export async function getEmployeeBranchServer(empId: string) {
 // KRİTİK FİX: created_at sütunu yerine started_at kullanıldı
 export async function getActiveCargoSessions(branchId: string) {
   try {
+    await requireTerminalSession(supabaseAdmin, { branchId });
     const { data, error } = await supabaseAdmin
       .from("cargo_sessions")
       .select("id, carrier_name, started_at")
@@ -39,6 +40,7 @@ export async function getActiveCargoSessions(branchId: string) {
 // KRİTİK FİX: Zaman damgası bağımlılığı kaldırılarak hata riski 0'a indirildi
 export async function getSessionLogsServer(sessionId: string) {
   try {
+    await requireTerminalSession(supabaseAdmin);
     const { data, error } = await supabaseAdmin
       .from("cargo_logs")
       .select("tracking_number")
@@ -53,6 +55,7 @@ export async function getSessionLogsServer(sessionId: string) {
 
 export async function createCargoSessionServer(empId: string, branchId: string, carrierName: string) {
   try {
+    await requireTerminalSession(supabaseAdmin, { employeeId: empId, branchId });
     await assertActiveTerminalEmployee(supabaseAdmin, empId, branchId);
     const { data, error } = await supabaseAdmin
       .from("cargo_sessions")
@@ -76,6 +79,8 @@ async function assertActiveCargoSession(sessionId: string) {
     .maybeSingle();
   if (error || !data) throw new Error("Kargo oturumu bulunamadı.");
   if (data.status !== "ACTIVE") throw new Error("Kargo oturumu aktif değil.");
+  // İşlemi yapan terminal oturumu aynı şubeden olmalı.
+  await requireTerminalSession(supabaseAdmin, { branchId: data.branch_id });
   await assertActiveTerminalEmployee(supabaseAdmin, data.employee_id, data.branch_id);
 }
 

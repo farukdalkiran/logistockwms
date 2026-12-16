@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { startTerminalSession } from "@/app/actions/terminal-session";
 import { Logo } from "@/components/ui/Logo";
 import { Button } from "@/components/ui/Button";
 import { AlertCircle, Loader2, MapPin, ScanFace, ArrowRight } from "lucide-react";
@@ -91,31 +92,21 @@ export default function TerminalLoginPage() {
     setError("");
     
     try {
-      const { data: employee, error: empError } = await supabase
-        .from("employees")
-        .select("id, full_name, branch_id, is_active")
-        .eq("id", cleanId)
-        .single();
+      // Personel doğrulaması ve oturum çerezi tamamen sunucuda (imzalı, httpOnly).
+      const result = await startTerminalSession(cleanId);
 
-      if (empError || !employee) {
-        setError("Hatalı Personel ID girdiniz.");
-        setEmployeeId("");
-      } else if (!employee.is_active) {
-        setError("Bu personel hesabı pasif durumdadır.");
-        setEmployeeId("");
-      } else if (deviceBranch.id !== "GLOBAL" && employee.branch_id !== deviceBranch.id) {
-        setError(`Erişim Engellendi: Bu şubeye (${deviceBranch.name}) kayıtlı değilsiniz!`);
+      if (!result.ok) {
+        setError(result.error);
         setEmployeeId("");
       } else {
-        // 1. ADIM: Başarılı Giriş -> LocalStorage'a yaz (Geriye dönük uyumluluk ve Menü sayfasının çökmemesi için)
-        localStorage.setItem("terminal_employee_id", employee.id);
-        localStorage.setItem("terminal_employee_name", employee.full_name);
-        
-        // 2. ADIM (ÇÖZÜM): Middleware kalkanını aşmak için Query Parametrelerini URL'ye zorunlu enjekte ediyoruz.
-        const empName = encodeURIComponent(employee.full_name);
-        const branchName = encodeURIComponent(deviceBranch.name);
-        const targetUrl = `/terminal/menu?empId=${employee.id}&empName=${empName}&branch=${branchName}`;
-        
+        // Eski sürümden kalan yerel kimlik kayıtlarını temizle; kaynak artık sunucu çerezi.
+        localStorage.removeItem("terminal_employee_id");
+        localStorage.removeItem("terminal_employee_name");
+
+        // URL'deki empId yalnızca görüntüleme içindir; proxy çerezle eşleştiğini doğrular.
+        const { empId, empName, branchName } = result.data;
+        const targetUrl = `/terminal/menu?empId=${empId}&empName=${encodeURIComponent(empName)}&branch=${encodeURIComponent(branchName || deviceBranch.name)}`;
+
         router.push(targetUrl);
       }
     } catch (err) {

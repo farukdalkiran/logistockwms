@@ -2,11 +2,12 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { getTerminalSessionInfo } from "@/app/actions/terminal-session";
 
 /**
  * Terminal login kontrolü mevcut oturumun süresinde de geçerli olmalı.
- * URL parametresi veya yerel depolama tek başına bir aktiflik kanıtı değildir.
+ * Kimlik, sunucunun imzaladığı httpOnly çerezden doğrulanır (bkz. app/actions/terminal-session.ts);
+ * URL parametresi veya yerel depolama tek başına bir kanıt değildir.
  */
 export default function TerminalLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -18,6 +19,7 @@ export default function TerminalLayout({ children }: { children: ReactNode }) {
     if (isLogin) return;
 
     let disposed = false;
+    let validatedOnce = false;
     const deny = () => {
       if (disposed) return;
       localStorage.removeItem("terminal_employee_id");
@@ -28,26 +30,24 @@ export default function TerminalLayout({ children }: { children: ReactNode }) {
 
     const validate = async () => {
       if (disposed) return;
-      const storedId = localStorage.getItem("terminal_employee_id");
       const urlId = new URLSearchParams(window.location.search).get("empId");
 
-      // Önceki bir terminalden kopyalanan bağlantı farklı personel adına açılamaz.
-      if (!storedId || (urlId && storedId !== urlId)) {
-        deny();
+      // Kimlik kaynağı sunucunun imzaladığı httpOnly çerez; URL yalnızca onunla eşleşebilir.
+      let result: Awaited<ReturnType<typeof getTerminalSessionInfo>>;
+      try {
+        result = await getTerminalSessionInfo();
+      } catch {
+        // Ağ kesintisi: açık ekranı düşürme, ilk doğrulamada ise içeri alma.
+        if (!validatedOnce) deny();
         return;
       }
-
-      const { data, error } = await supabase
-        .from("employees")
-        .select("id, is_active")
-        .eq("id", storedId)
-        .maybeSingle();
 
       if (disposed) return;
-      if (error || !data || data.is_active !== true) {
+      if (!result.ok || (urlId && result.data.empId !== urlId)) {
         deny();
         return;
       }
+      validatedOnce = true;
       setValidatedPath(pathname);
     };
 

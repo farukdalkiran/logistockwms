@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Logo } from "@/components/ui/Logo";
-import { supabase } from "@/lib/supabase";
+import { getTerminalSessionInfo, endTerminalSession } from "@/app/actions/terminal-session";
 import {
   Package,
   FileText,
@@ -34,39 +34,34 @@ export default function TerminalMenuPage() {
   });
 
   useEffect(() => {
-    const empId = localStorage.getItem("terminal_employee_id");
-    const empName = localStorage.getItem("terminal_employee_name");
+    let disposed = false;
 
-    if (!empId) {
-      router.push("/terminal/login");
-      return;
-    }
-
-    const fetchBranchInfo = async () => {
+    // Personel bilgisi sunucunun imzaladığı terminal oturumundan gelir.
+    const loadSession = async () => {
       try {
-        const { data, error } = await supabase
-          .from("employees")
-          .select("branch_id, branches(name)")
-          .eq("id", empId)
-          .single();
-
-        if (error) throw error;
-
-        const branchName = (data?.branches as any)?.name || "Bilinmeyen Şube";
-        setSession((prev) => ({ ...prev, branchName }));
+        const result = await getTerminalSessionInfo();
+        if (disposed) return;
+        if (!result.ok) {
+          router.push("/terminal/login?blocked=1");
+          return;
+        }
+        setSession((prev) => ({
+          ...prev,
+          empId: result.data.empId,
+          empName: result.data.empName || "Personel",
+          branchName: result.data.branchName,
+        }));
       } catch (err) {
         console.error("Şube bilgisi çekilemedi:", err);
-        setSession((prev) => ({ ...prev, branchName: "Bağlantı Hatası" }));
+        if (!disposed) setSession((prev) => ({ ...prev, branchName: "Bağlantı Hatası" }));
       }
     };
 
-    fetchBranchInfo();
+    loadSession();
 
     const updateClock = () => {
       setSession((prev) => ({
         ...prev,
-        empId,
-        empName: empName || "Personel",
         time: new Date().toLocaleTimeString("tr-TR", {
           hour: "2-digit",
           minute: "2-digit",
@@ -77,16 +72,24 @@ export default function TerminalMenuPage() {
 
     updateClock();
     const interval = setInterval(updateClock, 1000);
-    return () => clearInterval(interval);
+    return () => {
+      disposed = true;
+      clearInterval(interval);
+    };
   }, [router]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem("terminal_employee_id");
     localStorage.removeItem("terminal_employee_name");
-    router.push("/");
+    try {
+      await endTerminalSession();
+    } finally {
+      router.push("/");
+    }
   };
 
   const handleNavigate = (path: string) => {
+    if (!session.empId) return; // Oturum henüz yüklenmedi
     const url = new URL(path, window.location.origin);
     url.searchParams.append("empId", session.empId);
     url.searchParams.append("empName", session.empName);
