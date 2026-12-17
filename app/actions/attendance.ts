@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server';
+import { headers } from 'next/headers';
 
 // Yardımcı Fonksiyon: Saati bir sonraki 15 dakikalık dilime (tavana) yuvarlar
 function roundToNext15Minutes(date: Date): Date {
@@ -39,6 +40,26 @@ export async function processAttendanceScan(
   const supabase = await createClient();
 
   try {
+    // Mesai taraması yalnızca kayıtlı Windows masaüstü iş istasyonlarından yapılabilir.
+    // Kontrol sunucu tarafında uygulanır; yalnızca arayüzde buton gizlemekle yetinilmez.
+    const requestHeaders = await headers();
+    const userAgent = requestHeaders.get('user-agent') || '';
+    const mobileClientHint = requestHeaders.get('sec-ch-ua-mobile') === '?1';
+    const mobileOrTabletUserAgent = /Android|iPhone|iPad|iPod|Mobile|Tablet|IEMobile|Opera Mini/i.test(userAgent);
+    const reportedMobileDevice = deviceInfo?.deviceType === 'mobile' || deviceInfo?.deviceType === 'tablet';
+    const reportedNonWindowsDevice = Boolean(deviceInfo) &&
+      (deviceInfo?.deviceType !== 'desktop' || !/^windows$/i.test(deviceInfo?.osName || ''));
+    const isWindowsDesktop = /Windows NT/i.test(userAgent) &&
+      !mobileClientHint && !mobileOrTabletUserAgent &&
+      !reportedMobileDevice && !reportedNonWindowsDevice;
+
+    if (!isWindowsDesktop) {
+      return {
+        success: false,
+        message: 'MESAİ GİRİŞİ VE ÇIKIŞI YALNIZCA DEPOYA AİT WINDOWS MASAÜSTÜ CİHAZLARINDAN YAPILABİLİR. LÜTFEN DEPO TERMİNALİNİ KULLANIN.'
+      };
+    }
+
     const { data: employee, error: empError } = await supabase
       .from('employees')
       .select('id, full_name, branch_id, is_active')
