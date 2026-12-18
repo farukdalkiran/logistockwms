@@ -66,7 +66,7 @@ export default async function HRManagementPage() {
           </div>
           <h1 className="text-[24px] font-black tracking-tight text-[#0B1120] sm:text-[28px]">Mesai Yönetim Merkezi</h1>
           <p className="mt-1 max-w-2xl text-[11px] leading-5 text-slate-500">
-            Terminalden <strong className="font-bold text-slate-700">5 haneli personel ID</strong> ile giriş ve çıkış yapılır; kayıtlar panoya canlı yansır.
+            Terminalden <strong className="font-bold text-slate-700">5 haneli personel ID</strong> ile giriş ve çıkış yapılır; bu terminaldeki okutmalar panoya hemen yansır.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -93,14 +93,14 @@ export default async function HRManagementPage() {
         </div>
       )}
 
-      {/* Terminal + canlı pano */}
+      {/* Terminal + mesai panosu */}
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[330px_minmax(0,1fr)]">
         <aside className="min-w-0 xl:sticky xl:top-6">
           <ScanTerminal branchName={branchName} />
         </aside>
         <div className="min-w-0">
           <Suspense fallback={<BoardSkeleton />}>
-            <AttendanceBoardSection branchFilter={scope.branchFilter} canFetch={scope.canFetch} />
+            <AttendanceBoardSection canFetch={scope.canFetch} />
           </Suspense>
         </div>
       </div>

@@ -30,7 +30,7 @@ import {
 } from "./cells";
 import GapDetailDialog from "./GapDetailDialog";
 import { formatHours, formatTime, searchKey } from "./format";
-import { useAttendanceBoard, type LiveStatus } from "./useAttendanceBoard";
+import { useAttendanceBoard } from "./useAttendanceBoard";
 
 type Filter = "all" | "inside" | "completed" | "leave" | "late" | "gaps";
 
@@ -54,22 +54,14 @@ const matchesFilter = (row: BoardRow, filter: Filter) => {
   }
 };
 
-const LIVE_LABEL: Record<LiveStatus, { text: string; dot: string }> = {
-  connecting: { text: "Bağlanıyor", dot: "bg-amber-400" },
-  live: { text: "Canlı", dot: "bg-emerald-500" },
-  offline: { text: "Canlı bağlantı yok", dot: "bg-slate-400" },
-};
-
 export default function AttendanceBoard({
   initialSnapshot,
-  branchFilter,
   canFetch,
 }: {
   initialSnapshot: BoardSnapshot;
-  branchFilter: string | null;
   canFetch: boolean;
 }) {
-  const { snapshot, liveStatus, isRefreshing, refresh } = useAttendanceBoard(initialSnapshot, branchFilter, canFetch);
+  const { snapshot, isRefreshing, refresh } = useAttendanceBoard(initialSnapshot, canFetch);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
@@ -84,7 +76,6 @@ export default function AttendanceBoard({
     );
   }, [snapshot.rows, filter, deferredQuery]);
 
-  const live = LIVE_LABEL[canFetch ? liveStatus : "offline"];
 
   return (
     <section aria-labelledby="attendance-board-title" className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,.04)]">
@@ -98,15 +89,9 @@ export default function AttendanceBoard({
       {/* Başlık */}
       <header className="flex flex-wrap items-center justify-between gap-3 px-4 pb-3 pt-4 sm:px-5">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h2 id="attendance-board-title" className="text-[16px] font-black tracking-tight text-slate-900">Günlük mesai hareketleri</h2>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-50 px-2 py-0.5 text-[10px] font-bold text-slate-600 ring-1 ring-slate-200">
-              <span className={cn("h-1.5 w-1.5 rounded-full", live.dot, liveStatus === "live" && "animate-pulse")} />
-              {live.text}
-            </span>
-          </div>
+          <h2 id="attendance-board-title" className="text-[16px] font-black tracking-tight text-slate-900">Günlük mesai hareketleri</h2>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            Son güncelleme {formatTime(snapshot.generatedAt)} · giriş/çıkışlar birkaç saniye içinde yansır
+            Son güncelleme <strong className="font-bold text-slate-700">{formatTime(snapshot.generatedAt)}</strong> · güncel veri için Yenile&apos;ye basın veya sayfayı yenileyin
           </p>
         </div>
         <button
