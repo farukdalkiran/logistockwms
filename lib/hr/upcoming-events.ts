@@ -1,3 +1,5 @@
+import { isLateCheckIn } from "../attendance/shift-rules.ts";
+
 export type EmployeeCelebrationSource = {
   id: string;
   full_name: string;
@@ -192,34 +194,9 @@ export function getIstanbulToday(now: Date = new Date()): string {
   return part("year") + "-" + part("month") + "-" + part("day");
 }
 
-function istanbulMinutes(value: string) {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Istanbul",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(value));
-  const hour = Number(parts.find(part => part.type === "hour")?.value ?? 0);
-  const minute = Number(parts.find(part => part.type === "minute")?.value ?? 0);
-  return hour * 60 + minute;
-}
-
-function scheduledStartMinutes(employeeId: string, value: string) {
-  // Bilinen vardiya planları. employee_shifts boş olduğu sürece bu planlar kullanılır.
-  if (employeeId === "38310") return 7 * 60; // Ayşe Yiğitoğlu: 07:00
-  if (employeeId === "46959") return 9 * 60; // Emre Eroğlu: 09:00
-  if (employeeId === "10300") {
-    const weekday = new Intl.DateTimeFormat("en-US", {
-      timeZone: "Europe/Istanbul",
-      weekday: "short",
-    }).format(new Date(value));
-    if (weekday === "Wed" || weekday === "Thu") return 9 * 60; // Oğuz Yılmaz: Çarşamba/Perşembe 09:00
-  }
-  return 8 * 60;
-}
-
+/** Geç giriş kuralı mesai panosuyla aynı kaynaktan gelir. */
 export function isLateAttendanceEntry(employeeId: string, checkInTime: string): boolean {
-  return istanbulMinutes(checkInTime) > scheduledStartMinutes(employeeId, checkInTime) + 15;
+  return isLateCheckIn(employeeId, checkInTime);
 }
 
 function validDate(date: string) {

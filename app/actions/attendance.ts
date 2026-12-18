@@ -1,218 +1,97 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server';
+import type { DeviceClientInfo } from '@/lib/device-identity';
+import { runAttendanceScan, type ScanAction, type ScanResult } from '@/lib/attendance/scan-core';
+import { SYSTEM_TEST_EMPLOYEE_ID } from '@/lib/attendance/shift-rules';
+import { gapCount, gapDescription, gapToday } from '@/lib/attendance/monthly-gaps';
+import { loadMonthlyGaps } from '@/lib/attendance/load-monthly-gaps';
 
-// Yardımcı Fonksiyon: Saati bir sonraki 15 dakikalık dilime (tavana) yuvarlar
-function roundToNext15Minutes(date: Date): Date {
-  const newDate = new Date(date);
-  const minutes = newDate.getMinutes();
-  const remainder = minutes % 15;
-  
-  if (remainder > 0) {
-    newDate.setMinutes(minutes + (15 - remainder));
+const GLOBAL_ROLES = new Set(['Developer', 'Admin']);
+
+export type AttendanceScanResponse = ScanResult & {
+  /** Bu ay eksik gün/çıkış varsa personele gösterilecek uyarı. */
+  warning?: string;
+};
+
+/**
+ * Oturumun mesai şube kapsamını sunucuda belirler. İstemcinin gönderdiği şube
+ * bilgisine güvenilmez: şubeli hesap yalnızca kendi şubesinde okutma yapar.
+ */
+async function resolveScanScope(supabase: Awaited<ReturnType<typeof createClient>>) {
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return { error: 'MESAİ TERMİNALİ OTURUMU DOĞRULANAMADI' } as const;
+
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles').select('role, branch_id').eq('id', user.id).maybeSingle();
+  if (profileError || !profile) return { error: 'TERMİNAL PROFİLİ BULUNAMADI' } as const;
+
+  const branchId: string | null = profile.branch_id && profile.branch_id !== 'GLOBAL' ? profile.branch_id : null;
+  if (!branchId && !GLOBAL_ROLES.has(String(profile.role)) && profile.branch_id !== 'GLOBAL') {
+    return { error: 'BU TERMİNAL İÇİN ŞUBE ATAMASI GEREKİYOR' } as const;
   }
-  newDate.setSeconds(0);
-  newDate.setMilliseconds(0);
-  
-  return newDate;
+  return { scopeBranchId: branchId } as const;
 }
 
-// Yardımcı Fonksiyon: Güvenli YYYY-MM-DD formatlayıcı (Sunucu dilinden bağımsız)
-function getTrtYMD(dateObj: Date): string {
-  const y = dateObj.getFullYear();
-  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-  const d = String(dateObj.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+async function deviceResolver(deviceInfo: DeviceClientInfo | undefined) {
+  if (!deviceInfo) return undefined;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !secret) return undefined;
+  const [{ createClient: createAdminClient }, { ensureDeviceIdentity }] = await Promise.all([
+    import('@supabase/supabase-js'),
+    import('@/lib/device-tracking-server'),
+  ]);
+  // Service role yalnızca cihaz kimliği kaydı için, doğrulanmış oturumda kullanılır.
+  const admin = createAdminClient(url, secret, { auth: { autoRefreshToken: false, persistSession: false } });
+  return (branchId: string | null) => ensureDeviceIdentity(admin, branchId, deviceInfo);
 }
 
-export async function processAttendanceScan(
-  scannedCode: string, 
-  actionType: 'IN' | 'OUT',
-  branchId: string | null,
-  deviceInfo?: import("@/lib/device-identity").DeviceClientInfo
-) {
-  if (!scannedCode || !/^\d{5}$/.test(scannedCode)) {
-    return { success: false, message: 'LÜTFEN 5 HANELİ KİMLİK NUMARANIZI GİRİNİZ!' };
-  }
-
-  const empId = scannedCode;
-  const supabase = await createClient();
-
+async function monthlyGapWarning(supabase: Awaited<ReturnType<typeof createClient>>, employeeId: string) {
+  if (employeeId === SYSTEM_TEST_EMPLOYEE_ID) return undefined;
   try {
-    const { data: employee, error: empError } = await supabase
-      .from('employees')
-      .select('id, full_name, branch_id, is_active')
-      .eq('id', empId) 
-      .eq('is_active', true)
-      .single();
+    const { data: employee, error } = await supabase
+      .from('employees').select('id, employment_date, is_active').eq('id', employeeId).maybeSingle();
+    if (error || !employee) throw error ?? new Error('Personel bulunamadı');
+    const gaps = (await loadMonthlyGaps(supabase, [employee], gapToday()))[employeeId];
+    if (gaps && gapCount(gaps)) return `${gapCount(gaps)} eksik kayıt · ${gapDescription(gaps)}. Yöneticinize bildiriniz.`;
+    return undefined;
+  } catch (gapError) {
+    console.error('[WMS_SCAN_GAPS]', gapError);
+    return 'Eksik mesai kontrolü şu an yapılamadı.';
+  }
+}
 
-    if (empError || !employee) {
-      return { success: false, message: 'GEÇERSİZ VEYA PASİF PERSONEL KİMLİĞİ' };
-    }
+/**
+ * Mesai terminali okutması. İmza geriye uyumludur; üçüncü parametre (şube)
+ * artık yalnızca bilgi amaçlıdır, kapsam sunucudaki profilden gelir.
+ */
+export async function processAttendanceScan(
+  scannedCode: string,
+  actionType: ScanAction,
+  _clientBranchId?: string | null,
+  deviceInfo?: DeviceClientInfo,
+): Promise<AttendanceScanResponse> {
+  if (!scannedCode || !/^\d{5}$/.test(scannedCode)) {
+    return { success: false, code: 'INVALID_ID', message: 'LÜTFEN 5 HANELİ KİMLİK NUMARANIZI GİRİNİZ!' };
+  }
 
-    if (branchId && employee.branch_id !== branchId) {
-      return { 
-        success: false, 
-        message: 'GÜVENLİK İHLALİ: PERSONEL BU ŞUBEYE KAYITLI DEĞİL!' 
-      };
-    }
+  const supabase = await createClient();
+  try {
+    const scope = await resolveScanScope(supabase);
+    if ('error' in scope) return { success: false, code: 'SYSTEM_ERROR', message: scope.error ?? 'OTURUM HATASI' };
 
-    const activeBranchId = branchId || employee.branch_id;
-    const now = new Date();
-    
-    // ⚠️ Vercel Bağımsız TRT Gece Yarısı ve "TAVAN LİMİT" Hesaplaması
-    const trDateNow = new Date(now.toLocaleString('en-US', { timeZone: 'Europe/Istanbul' }));
-    
-    // 1. Bugünün Başlangıcı (Alt Sınır)
-    const startOfDayTrt = new Date(`${getTrtYMD(trDateNow)}T00:00:00+03:00`).toISOString();
-    
-    // 2. Yarının Başlangıcı (Üst Sınır) - İleri tarihli izinlerin bugünü bozmaması için!
-    trDateNow.setDate(trDateNow.getDate() + 1);
-    const startOfTomorrowTrt = new Date(`${getTrtYMD(trDateNow)}T00:00:00+03:00`).toISOString();
-
-    const actualTime = now.toISOString();
-    const roundedTime = roundToNext15Minutes(now);
-    const roundedTimeIso = roundedTime.toISOString();
-
-    // ==========================================
-    // MESAİ GİRİŞ (IN) OPERASYONU
-    // ==========================================
-    if (actionType === 'IN') {
-      
-      // Önceki günlerin eksik çıkışlarına dokunma; yalnızca bugünkü kayıt girişe engeldir.
-      // ⚠️ GÜNDE 1 KAYIT KURALI FİXİ: Sadece bugünü tarar, ileri tarihli (yıllık izin) kayıtları görmezden gelir!
-      const { data: existingTodayIn, error: existingError } = await supabase
-        .from('attendance')
-        .select('id')
-        .eq('employee_id', employee.id)
-        .gte('check_in_time', startOfDayTrt)
-        .lt('check_in_time', startOfTomorrowTrt)
-        .not('status', 'like', 'LEAVE_%') // Leave-only credits are NOT real punches.
-        .limit(1)
-        .maybeSingle();
-
-      if (existingError) throw existingError;
-      if (existingTodayIn) {
-        return { 
-          success: false, 
-          message: `HATA: ${employee.full_name.toUpperCase()} BUGÜN ZATEN BİR KAYIT OLUŞTURMUŞ` 
-        };
-      }
-
-      // Persist the browser-profile workstation on this exact attendance punch.
-      const scanDevice = deviceInfo
-        ? await (async () => {
-            const [{ createClient: createAdminClient }, { ensureDeviceIdentity }] = await Promise.all([
-              import("@supabase/supabase-js"),
-              import("@/lib/device-tracking-server"),
-            ]);
-            const deviceAdmin = createAdminClient(
-              process.env.NEXT_PUBLIC_SUPABASE_URL!,
-              process.env.SUPABASE_SERVICE_ROLE_KEY!,
-              { auth: { autoRefreshToken: false, persistSession: false } }
-            );
-            return ensureDeviceIdentity(deviceAdmin, activeBranchId, deviceInfo);
-          })()
-        : null;
-
-      // A half-day leave may coexist with a real 08:00–12:00 or 13:00–17:00
-      // shift. Even a full-day approved leave is not a punched time record.
-      // We preserve approved absence rows and allow actual scan events through.
-      const { error: insertError } = await supabase
-        .from('attendance')
-        .insert({
-          employee_id: employee.id,
-          branch_id: activeBranchId,
-          check_in_time: actualTime,
-          rounded_check_in: roundedTimeIso,
-          check_in_device_id: scanDevice?.deviceId ?? null,
-          check_in_device_code: scanDevice?.deviceCode ?? null,
-          check_in_scan_branch_id: scanDevice?.branchId ?? activeBranchId,
-          status: 'ON_TIME'
-        });
-
-      if (insertError) throw insertError;
-
-      return { 
-        success: true, 
-        message: `GİRİŞ BAŞARILI: ${employee.full_name.toUpperCase()}` 
-      };
-    }
-
-    // ==========================================
-    // MESAİ ÇIKIŞ (OUT) OPERASYONU
-    // ==========================================
-    if (actionType === 'OUT') {
-      
-      const { data: activeRecord, error: activeError } = await supabase
-        .from('attendance')
-        .select('id, rounded_check_in')
-        .eq('employee_id', employee.id)
-        .is('check_out_time', null)
-        .gte('check_in_time', startOfDayTrt) // Geçmiş günlerin eksik çıkışları yöneticiye bırakılır.
-        .lt('check_in_time', startOfTomorrowTrt)
-        .not('status', 'like', 'LEAVE_%')
-        .order('check_in_time', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (activeError) throw activeError;
-      if (!activeRecord) {
-        return { 
-          success: false, 
-          message: `HATA: ${employee.full_name.toUpperCase()} İÇİN AÇIK MESAİ KAYDI BULUNAMADI` 
-        };
-      }
-
-      const checkInDate = new Date(activeRecord.rounded_check_in);
-      const diffInMilliseconds = roundedTime.getTime() - checkInDate.getTime();
-      const totalHoursRounded = diffInMilliseconds / (1000 * 60 * 60);
-
-      const breakHours = totalHoursRounded >= 5 ? 1 : 0; // 08:00–13:00 includes 1h lunch; 4h net work
-      const netWorkingHours = Math.max(0, totalHoursRounded - breakHours);
-
-      // The exit may be made from a different workstation than the entry.
-      const scanDevice = deviceInfo
-        ? await (async () => {
-            const [{ createClient: createAdminClient }, { ensureDeviceIdentity }] = await Promise.all([
-              import("@supabase/supabase-js"),
-              import("@/lib/device-tracking-server"),
-            ]);
-            const deviceAdmin = createAdminClient(
-              process.env.NEXT_PUBLIC_SUPABASE_URL!,
-              process.env.SUPABASE_SERVICE_ROLE_KEY!,
-              { auth: { autoRefreshToken: false, persistSession: false } }
-            );
-            return ensureDeviceIdentity(deviceAdmin, activeBranchId, deviceInfo);
-          })()
-        : null;
-      const { error: updateError } = await supabase
-        .from('attendance')
-        .update({
-          check_out_time: actualTime,
-          rounded_check_out: roundedTimeIso,
-          check_out_device_id: scanDevice?.deviceId ?? null,
-          check_out_device_code: scanDevice?.deviceCode ?? null,
-          check_out_scan_branch_id: scanDevice?.branchId ?? activeBranchId,
-          break_hours: breakHours,
-          working_hours: parseFloat(netWorkingHours.toFixed(2))
-        })
-        .eq('id', activeRecord.id);
-
-      if (updateError) throw updateError;
-
-      return { 
-        success: true, 
-        message: `ÇIKIŞ BAŞARILI: ${employee.full_name.toUpperCase()} (${netWorkingHours.toFixed(1)} Saat Net Çalışma)` 
-      };
-    }
-
-    return { success: false, message: 'GEÇERSİZ İŞLEM TİPİ' };
-
-  } catch (error: any) {
-    return { 
-      success: false, 
-      message: `SİSTEMSEL HATA: ${error?.message || 'Bilinmeyen Veritabanı Hatası'}` 
-    };
+    const result = await runAttendanceScan({
+      db: supabase,
+      employeeId: scannedCode,
+      action: actionType,
+      scopeBranchId: scope.scopeBranchId,
+      resolveDevice: await deviceResolver(deviceInfo),
+    });
+    if (!result.success) return result;
+    return { ...result, warning: await monthlyGapWarning(supabase, scannedCode) };
+  } catch (error) {
+    console.error('[WMS_ATTENDANCE_SCAN]', error);
+    return { success: false, code: 'SYSTEM_ERROR', message: 'SİSTEMSEL HATA: KAYIT TAMAMLANAMADI, LÜTFEN TEKRAR DENEYİN' };
   }
 }

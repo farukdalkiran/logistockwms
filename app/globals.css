@@ -99,3 +99,20 @@ button, a {
   .dashboard-feed-glow,
   .dashboard-feed-live-dot { animation: none !important; }
 }
+
+/* Mesai terminali sonuç kartı girişi */
+@keyframes wms-pop {
+  from { opacity: 0; transform: translateY(4px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Kutlama panosu: konfeti patlaması ve süzülen ışıklar */
+@keyframes wms-confetti {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 120px)) rotate(var(--r)) scale(.8); }
+}
+@keyframes wms-float {
+  0%, 100% { transform: translateY(0); opacity: .45; }
+  50% { transform: translateY(-10px); opacity: .9; }
+}

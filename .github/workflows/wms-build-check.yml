@@ -35,6 +35,8 @@ jobs:
         run: node --experimental-strip-types --test tests/hr-leave-management.test.mjs
       - name: Attendance missing checkout regression
         run: node --experimental-strip-types --test tests/attendance-missing-checkout.test.mjs
+      - name: Attendance board and shift rules regression
+        run: node --experimental-strip-types --test tests/attendance-board.test.mjs
       - name: HR monthly gaps regression
         run: node --experimental-strip-types --test tests/hr-monthly-gaps.test.mjs
       - name: HR calendar regression
