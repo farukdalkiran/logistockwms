@@ -66,7 +66,7 @@ export function WarehouseLogsSection({ recentPutawayLogs }: { recentPutawayLogs:
   const logs = recentPutawayLogs || [];
 
   return (
-    <section aria-labelledby="warehouse-feed-title" className="lg:col-span-8 min-w-0 overflow-hidden rounded-md border border-slate-200 border-l-[4px] border-l-[#dc3545] bg-white shadow-lg shadow-slate-200/70">
+    <section aria-labelledby="warehouse-feed-title" className="lg:col-span-8 min-w-0 overflow-hidden rounded-md border border-slate-200 border-l-[4px] border-l-[#dc3545] bg-white shadow-sm">
       <header className="relative overflow-hidden border-b border-slate-200 bg-white px-4 py-3 sm:px-5">
         {/* Hafif kırmızı renk hareketi yalnızca log panelinin sağ üstündedir. */}
         <span className="dashboard-feed-glow pointer-events-none absolute -right-4 -top-7 h-24 w-56" aria-hidden="true" />

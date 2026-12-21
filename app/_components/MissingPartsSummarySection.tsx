@@ -16,7 +16,7 @@ export function MissingPartsSummarySection({ summary }: { summary?: MissingParts
   const unclassified = summary?.unclassified ?? 0;
 
   return (
-    <section aria-labelledby="missing-parts-title" className="lg:col-span-4 min-w-0 overflow-hidden rounded-md border border-slate-200 bg-white shadow-lg shadow-slate-200/70">
+    <section aria-labelledby="missing-parts-title" className="lg:col-span-4 min-w-0 overflow-hidden rounded-md border border-slate-200 bg-white shadow-sm">
       <header className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3">
         <div className="flex items-center gap-3">
           <span className="flex h-9 w-9 items-center justify-center rounded-md bg-[#dc3545] text-white"><PackageSearch size={18} /></span>

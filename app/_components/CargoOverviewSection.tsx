@@ -24,7 +24,7 @@ export function CargoOverviewSection({ cargoDistribution, recentCargoSessions }:
   return (
     <section
       aria-labelledby="cargo-overview-title"
-      className="lg:col-span-4 flex h-[600px] min-w-0 flex-col overflow-hidden rounded-md border border-slate-200 bg-white shadow-lg shadow-slate-200/70"
+      className="lg:col-span-4 flex h-[600px] min-w-0 flex-col overflow-hidden rounded-md border border-slate-200 bg-white shadow-sm"
     >
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
         <div className="flex min-w-0 items-center gap-3">

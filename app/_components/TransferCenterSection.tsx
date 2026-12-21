@@ -111,7 +111,7 @@ export function TransferCenterSection({
 
   return (
     <>
-      <div className="lg:col-span-8 bg-white border border-slate-300 shadow-lg shadow-slate-200/70 rounded-md flex flex-col w-full h-[600px] overflow-hidden">
+      <div className="lg:col-span-8 bg-white border border-slate-200 shadow-sm rounded-md flex flex-col w-full h-[600px] overflow-hidden">
         {/* 1. Header, Arama Çubuğu ve Liste Excel Butonu */}
         <TransferListHeader
           filteredTransfers={filteredTransfers}

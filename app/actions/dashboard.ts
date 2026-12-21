@@ -3,6 +3,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { createClient as createSessionClient } from "@/lib/supabase/server";
+import { fetchControlTowerMetrics } from "@/lib/dashboard/control-tower";
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -37,7 +38,7 @@ async function fetchDashboardDataCore(userId: string) {
   }
 
   const [{ data: branches }, { data: employees }] = await Promise.all([
-    supabaseAdmin.from("branches").select("id, name"),
+    supabaseAdmin.from("branches").select("id, name, type"),
     empQuery,
   ]);
 
@@ -70,13 +71,6 @@ async function fetchDashboardDataCore(userId: string) {
   if (targetBranchId)
     empCountQuery = empCountQuery.eq("branch_id", targetBranchId);
 
-  // Sadece quantity sütununu ve 0'dan büyükleri çekerek payload'u küçültüyoruz
-  let stockQuery = supabaseAdmin
-    .from("stocks")
-    .select("quantity")
-    .gt("quantity", 0);
-  if (targetBranchId) stockQuery = stockQuery.eq("branch_id", targetBranchId);
-
   let pendingLeaveQuery = supabaseAdmin
     .from("leave_requests")
     .select("id", { count: "exact", head: true })
@@ -95,7 +89,7 @@ async function fetchDashboardDataCore(userId: string) {
   const [
     { count: branchCount },
     { count: employeeCount },
-    { data: stockData },
+    controlTower,
     { count: pendingLeaveCount, error: pendingLeaveError },
     { count: pendingAttendanceCount, error: pendingAttendanceError },
     { count: boxesCount },
@@ -103,7 +97,12 @@ async function fetchDashboardDataCore(userId: string) {
   ] = await Promise.all([
     branchCountQuery,
     empCountQuery,
-    stockQuery,
+    // Stok, akış, transfer performansı ve istisnalar (salt okunur, sayfalı).
+    fetchControlTowerMetrics(supabaseAdmin, {
+      targetBranchId,
+      branchEmployeeIds,
+      branches: branches || [],
+    }),
     pendingLeaveQuery,
     pendingAttendanceQuery,
     supabaseAdmin.from("boxes").select("box_barcode", { count: "exact", head: true }),
@@ -113,8 +112,7 @@ async function fetchDashboardDataCore(userId: string) {
   if (pendingLeaveError) throw pendingLeaveError;
   if (pendingAttendanceError) throw pendingAttendanceError;
 
-  const totalStock =
-    stockData?.reduce((acc, curr) => acc + (curr.quantity || 0), 0) || 0;
+  const totalStock = controlTower.inventory.totalQty;
 
   // 3. Kargo Dağılımları (Giriş Yapılan Şube Personellerine Göre İzole)
   // Gündüz vardiyası ve gün değişimi Türkiye saatine göre hesaplanır.
@@ -202,14 +200,12 @@ async function fetchDashboardDataCore(userId: string) {
     { data: rawTransfers },
     { data: rawPutawayLogs },
     { data: rawLeaveLogs },
-    { data: dbSizeData },
     { data: missingPartRecords, error: missingPartError },
   ] = await Promise.all([
     cargoQuery,
     transfersQuery,
     putawayLogsQuery,
     leaveLogsQuery,
-    supabaseAdmin.rpc("get_db_size"),
     missingPartsQuery,
   ]);
 
@@ -299,13 +295,6 @@ async function fetchDashboardDataCore(userId: string) {
     employee_name: employeeMap[l.employee_id] || "Bilinmiyor",
   }));
 
-  let dbSizeMB = 0;
-  let systemLoad = 0;
-  if (dbSizeData) {
-    dbSizeMB = parseFloat((dbSizeData / (1024 * 1024)).toFixed(2));
-    systemLoad = Math.min(Math.round((dbSizeMB / 500) * 100), 100);
-  }
-
   const missingPartsSummary = {
     totalParts: (missingPartRecords || []).reduce((sum, record) => sum + (record.item_count || 0), 0),
     successful: (missingPartRecords || []).filter((record) => record.missing_address === false).length,
@@ -330,8 +319,7 @@ async function fetchDashboardDataCore(userId: string) {
     recentTransfers: formattedTransfers,
     recentPutawayLogs: formattedPutawayLogs,
     recentLeaveLogs: formattedLeaveLogs,
-    dbSizeMB,
-    systemLoad,
+    controlTower,
   };
 }
 
