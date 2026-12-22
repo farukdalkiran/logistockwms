@@ -1,6 +1,7 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { assertActorBranch, requirePageActor } from "@/lib/auth/page-actor";
+import { assertUuid, cleanText } from "@/lib/auth/rules";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { datesForLeave } from "@/lib/attendance/leave-records";
@@ -33,21 +34,16 @@ export async function submitLeaveRequest(data: {
   half_day_period?: "MORNING" | "AFTERNOON" | null;
   reason: string;
 }) {
-  const supabase = await createClient();
-
   try {
-    const {data:session,error:authError}=await supabase.auth.getClaims();
-    if(authError || !session?.claims?.sub) return {success:false,message:"Oturum doğrulanamadı."};
+    const actor = await requirePageActor("/management/hr/leaves");
+    const reason = cleanText(data.reason, 1000);
+    if (!/^[A-Z_]{3,40}$/.test(String(data.leave_type))) return { success: false, message: "İzin tipi geçersiz." };
     const sortedDates=datesForLeave(data.selected_dates);
     const period=data.is_half_day?(data.half_day_period==="AFTERNOON"?"AFTERNOON":"MORNING"):null;
     if(data.is_half_day && period!=="MORNING" && period!=="AFTERNOON") {
       return {success:false,message:"Yarım gün dilimini seçiniz."};
     }
-    const {data:profile}=await supabaseAdmin.from("profiles").select("role,branch_id").eq("id",session.claims.sub).single();
-    if(!profile) return {success:false,message:"Kullanıcı profili bulunamadı."};
-    const globallyAuthorized=profile.role==="Developer"||profile.role==="Admin";
-    if(!globallyAuthorized && profile.branch_id!==data.branch_id)
-      return {success:false,message:"Farklı şube adına izin oluşturulamaz."};
+    assertActorBranch(actor, data.branch_id);
 
     const { data: employee, error: empError } = await supabaseAdmin
       .from("employees")
@@ -109,9 +105,9 @@ if (data.leave_type === 'YILLIK_IZIN') {
     // Create PENDING first; the DB will synchronize attendance atomically on approval.
     const {data:storedRequest,error:reqError}=await supabaseAdmin.from("leave_requests").insert({
       employee_id:data.employee_id,branch_id:data.branch_id,leave_type:data.leave_type,
-      custom_leave_type:data.custom_leave_type||null,start_date:startDate,end_date:endDate,
+      custom_leave_type:cleanText(data.custom_leave_type,120)||null,start_date:startDate,end_date:endDate,
       selected_dates:sortedDates,is_half_day:data.is_half_day,half_day_period:period,
-      requested_days:requestedDays,reason:data.reason,status:requestStatus,manager_note:managerNote
+      requested_days:requestedDays,reason,status:requestStatus,manager_note:managerNote
     }).select("id").single();
     if(reqError||!storedRequest) throw reqError??new Error("Talep kaydedilemedi.");
 
@@ -154,7 +150,7 @@ if (data.leave_type === 'YILLIK_IZIN') {
       await supabaseAdmin.from("transaction_logs").insert({
         employee_id: data.employee_id,
         action_type: "LEAVE_AUTO_APPROVE",
-        description: `OTO-ONAY: Toplam ${requestedDays} gün ${data.leave_type} izni kullanıldı. Neden: ${data.reason}`
+        description: `OTO-ONAY: Toplam ${requestedDays} gün ${data.leave_type} izni kullanıldı. Neden: ${reason}. Oturum: ${actor.userId}`
       });
     }
 
@@ -175,17 +171,14 @@ export async function cancelLeaveRequestServer(
  _requestedDays:number,_selectedDatesRaw:unknown,_status:string,
 ) {
  try{
-  const supabase=await createClient();
-  const {data:claims,error:authError}=await supabase.auth.getClaims();
-  if(authError||!claims?.claims?.sub)throw new Error("Oturum doğrulanamadı.");
-  const {data:profile}=await supabaseAdmin.from("profiles").select("role,branch_id").eq("id",claims.claims.sub).single();
+  const actor=await requirePageActor("/management/hr/leaves");
+  assertUuid(leaveId,"İzin talebi");
   const {data:req,error:readError}=await supabaseAdmin.from("leave_requests")
    .select("id,employee_id,branch_id,leave_type,requested_days,status,selected_dates,start_date,is_half_day,half_day_period")
    .eq("id",leaveId).eq("employee_id",employeeId).single();
-  if(readError||!req||!profile)throw new Error("İzin talebi bulunamadı.");
+  if(readError||!req)throw new Error("İzin talebi bulunamadı.");
   if(!["PENDING","APPROVED"].includes(req.status))throw new Error("Bu talep zaten kapatılmış.");
-  if(profile.role!=="Developer" && profile.role!=="Admin" && profile.branch_id!==req.branch_id)
-   throw new Error("Bu şubeye işlem yetkiniz yok.");
+  assertActorBranch(actor,req.branch_id);
   const {data:updated,error:updError}=await supabaseAdmin.from("leave_requests")
    .update({status:"CANCELLED",manager_note:"Personel tarafından iptal edildi.",updated_at:new Date().toISOString()})
    .eq("id",req.id).eq("status",req.status).select("id").maybeSingle();

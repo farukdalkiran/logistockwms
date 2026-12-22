@@ -73,8 +73,7 @@ export default async function RootLayout({
       managerBranchId: profile?.branch_id || "GLOBAL",
       isGlobal:
         profile?.role === "Developer" ||
-        profile?.role === "Admin" ||
-        profile?.branch_id === null,
+        profile?.role === "Admin",
       role: profile?.role || "USER",
     };
   }

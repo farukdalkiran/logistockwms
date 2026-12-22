@@ -2,6 +2,20 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { assertActiveTerminalEmployee, requireTerminalSession } from "@/lib/terminal-employee-access";
+import { assertQuantity, assertUuid, cleanText, safeSearch } from "@/lib/auth/rules";
+
+/** Raf bu şubeye ait olmalı; raf adı ve ürün bilgisi log için veritabanından okunur. */
+async function loadMovementContext(productId: string, branchId: string, shelfId: number) {
+  assertUuid(productId, "Ürün");
+  assertUuid(branchId, "Şube");
+  const [{ data: shelf }, { data: product }] = await Promise.all([
+    supabaseAdmin.from("shelves").select("id, name").eq("id", shelfId).eq("branch_id", branchId).maybeSingle(),
+    supabaseAdmin.from("products").select("barcode, name").eq("id", productId).maybeSingle(),
+  ]);
+  if (!shelf) throw new Error("Raf bu şubeye ait değil.");
+  if (!product) throw new Error("Ürün bulunamadı.");
+  return { shelfName: shelf.name as string, productDetails: product };
+}
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -16,6 +30,8 @@ export async function processPutawayServer(payload: {
   try {
     await requireTerminalSession(supabaseAdmin, { employeeId: payload.empId, branchId: payload.branchId });
     await assertActiveTerminalEmployee(supabaseAdmin, payload.empId, payload.branchId);
+    assertQuantity(payload.quantity);
+    payload = { ...payload, ...await loadMovementContext(payload.productId, payload.branchId, payload.shelfId) };
     const { data: existingStocks, error: fetchErr } = await supabaseAdmin
       .from("stocks").select("id, quantity")
       .eq("product_id", payload.productId).eq("branch_id", payload.branchId).eq("shelf_id", payload.shelfId)
@@ -65,6 +81,8 @@ export async function processPickingServer(payload: {
   try {
     await requireTerminalSession(supabaseAdmin, { employeeId: payload.empId, branchId: payload.branchId });
     await assertActiveTerminalEmployee(supabaseAdmin, payload.empId, payload.branchId);
+    assertQuantity(payload.quantity);
+    payload = { ...payload, ...await loadMovementContext(payload.productId, payload.branchId, payload.shelfId) };
     // 1. İlgili raftaki tüm kopya stokları çek
     const { data: stocks, error: fetchErr } = await supabaseAdmin
       .from("stocks").select("id, quantity")
@@ -101,7 +119,7 @@ export async function processPickingServer(payload: {
 
     // 3. İşlemi Logla
     let desc = `KALDIRMA: ${payload.quantity} ADET [${payload.productDetails.barcode} - ${payload.productDetails.name}] <- RAF: ${payload.shelfName} (ID: ${payload.shelfId})`;
-    if (payload.reasonDetails) desc += ` | SEBEP: ${payload.reasonDetails}`;
+    if (payload.reasonDetails) desc += ` | SEBEP: ${cleanText(payload.reasonDetails, 300)}`;
 
     await supabaseAdmin.from("transaction_logs").insert([{
       employee_id: payload.empId,
@@ -119,9 +137,13 @@ export async function processPickingServer(payload: {
 }
 
 // ----------------- WMS SIFIR HATA STOK SORGULAMA (RLS BYPASS & İLK YÜKLEME) -----------------
-export async function getAggregatedInventoryServer(searchTerm: string, branchId: string | null, isGlobal: boolean) {
+export async function getAggregatedInventoryServer(searchTerm: string, _branchId: string | null, _isGlobal: boolean) {
   try {
-    const keyword = searchTerm.trim().toLowerCase();
+    const { session } = await requireTerminalSession(supabaseAdmin);
+    // Kapsam istemciden değil, imzalı terminal oturumundan gelir.
+    const branchId = session.bid;
+    const isGlobal = branchId === null;
+    const keyword = safeSearch(searchTerm).toLowerCase();
     
     let matchedProductIds: string[] = [];
     let matchedProductsData: any[] = [];
@@ -215,11 +237,17 @@ export async function getAggregatedInventoryServer(searchTerm: string, branchId:
 // ----------------- WMS MODAL DATA FETCH (RLS BYPASS) -----------------
 export async function getStockHistoryModalDataServer(
   productId: string, 
-  branchId: string | null, 
-  isGlobal: boolean, 
-  searchKeyword: string
+  _branchId: string | null, 
+  _isGlobal: boolean, 
+  searchTerm: string
 ) {
   try {
+    const { session } = await requireTerminalSession(supabaseAdmin);
+    // Kapsam istemciden değil, imzalı terminal oturumundan gelir.
+    const branchId = session.bid;
+    const isGlobal = branchId === null;
+    assertUuid(productId, "Ürün");
+    const searchKeyword = safeSearch(searchTerm);
     // 1. Ürünün Bulunduğu Aktif Rafları Çek
     let shelfQuery = supabaseAdmin
       .from('stocks')

@@ -4,6 +4,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { createClient as createSessionClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+import { canManageRole } from "@/lib/auth/rules";
 
 export type AccountBranch = { id: string; name: string };
 export type AccountRole = { id: number; role_code: string; role_name: string };
@@ -38,12 +39,6 @@ const TERMINAL_ID = /^[1-9][0-9]{4}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MANAGEMENT_ROLES = new Set(["Developer","Admin","ADMNWH","StoreMng","HR"]);
 const PROTECTED_ROLES = new Set(["Developer","Admin"]);
-const LOCAL_ASSIGNABLE_ROLES: Record<string, Set<string>> = {
-  Admin: new Set(["ADMNWH","StoreMng","HR","WAREHOUSE","Store","Limited"]),
-  ADMNWH: new Set(["WAREHOUSE","Limited"]),
-  StoreMng: new Set(["Store","Limited"]),
-  HR: new Set(["Limited"]),
-};
 
 function adminDb() {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY)
@@ -98,7 +93,7 @@ function checkBranch(ctx:Actor,branchId:string|null){
 }
 function checkRole(ctx:Actor,roleCode:string){
   if(!roleCode||roleCode.length>40)throw new Error("Yetki sınıfı geçersiz.");
-  if(!ctx.developer&&!LOCAL_ASSIGNABLE_ROLES[ctx.role]?.has(roleCode))
+  if(!canManageRole(ctx.role,roleCode))
     throw new Error("Bu yetki sınıfını atama izniniz bulunmuyor.");
 }
 async function ensureRole(ctx:Actor,roleCode:string) {
@@ -113,7 +108,8 @@ async function getProfile(ctx:Actor,id:string) {
   if(error||!data)throw new Error("Web hesabı bulunamadı.");
   if(!ctx.developer) {
     if(data.branch_id!==ctx.branchId)throw new Error("Başka şubeye ait hesap düzenlenemez.");
-    if(PROTECTED_ROLES.has(String(data.role)))throw new Error("Yüksek yetkili hesapları yalnızca Developer yönetebilir.");
+    // Atayamayacağı role sahip hesabın parolasını/e-postasını da değiştiremez (hesap ele geçirme).
+    if(!canManageRole(ctx.role,String(data.role)))throw new Error("Bu yetki sınıfındaki hesabı yönetme izniniz bulunmuyor.");
   }
   return data;
 }
@@ -178,7 +174,7 @@ export async function fetchAdminAccounts():Promise<Result<PasswordDashboard>>{
       ownBranchName:branchList.find(b=>b.id===ctx.branchId)?.name||(ctx.developer?"Tüm şubeler":"Şubem"),
       currentUserId:ctx.id,webAccounts,terminalAccounts:(b.data||[]) as TerminalAccount[],
       branches:branchList,
-      roles:((roles.data||[]) as AccountRole[]).filter(r=>ctx.developer||LOCAL_ASSIGNABLE_ROLES[ctx.role]?.has(r.role_code)),
+      roles:((roles.data||[]) as AccountRole[]).filter(r=>canManageRole(ctx.role,r.role_code)),
     };
   }catch(e){return fail(e);}
 }

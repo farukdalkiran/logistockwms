@@ -2,6 +2,8 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
+import { requireActor } from "@/lib/auth/page-actor";
+import { assertUuid, cleanText } from "@/lib/auth/rules";
 import { buildCargoContactSnapshot } from "@/lib/cargo-contact";
 import { cargoExportValue, isValidCargoTracking, selectCargoExportRecord, type CargoExportRecord } from "@/lib/cargo-export";
 
@@ -10,6 +12,9 @@ const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
+
+// Müşteri kişisel verisi içerir. Kural: rolü ne olursa olsun kayıtlı her personel
+// yükleyip silebilir; oturumsuz veya profili tanımsız hesap hiçbir işlemi çalıştıramaz.
 
 /**
  * KALKAN DELİCİ MOTOR (PAGINATED FETCH LOOP)
@@ -37,6 +42,7 @@ async function fetchAllRows(queryBuilder: any) {
 
 export async function getArasFiles() {
   try {
+    await requireActor();
     const { data, error } = await supabaseAdmin
       .from("aras_files")
       .select("id, filename, created_at")
@@ -51,7 +57,10 @@ export async function getArasFiles() {
 
 export async function deleteArasFile(fileId?: string) {
   try {
-    if (fileId && fileId.trim() !== "") {
+    const actor = await requireActor();
+    const wipeAll = !fileId || fileId.trim() === "";
+    if (!wipeAll) {
+      assertUuid(fileId, "Dosya");
       const { error: err1 } = await supabaseAdmin.from("erp_raw_shipments").delete().eq("file_id", fileId);
       if (err1) return { success: false, error: `Kayıt Silme Hatası: ${err1.message}` };
       
@@ -61,6 +70,11 @@ export async function deleteArasFile(fileId?: string) {
       await supabaseAdmin.from("erp_raw_shipments").delete().neq('id', '00000000-0000-0000-0000-000000000000');
       await supabaseAdmin.from("aras_files").delete().neq('id', '00000000-0000-0000-0000-000000000000');
     }
+    await supabaseAdmin.from("transaction_logs").insert({
+      employee_id: actor.employeeId, branch_id: actor.branchId,
+      action_type: wipeAll ? "CARGO_DATA_WIPED" : "CARGO_FILE_DELETED",
+      description: `Oturum: ${actor.userId}. ${wipeAll ? "Tüm kargo dosyaları silindi." : `Kargo dosyası silindi: ${fileId}`}`,
+    });
     revalidatePath("/management/cargo");
     return { success: true };
   } catch (err: any) {
@@ -77,7 +91,8 @@ export async function getShipmentsByDeliveryNumber(
   fileId?: string
 ) {
   try {
-    const search = deliveryNumber.trim();
+    await requireActor();
+    const search = cleanText(deliveryNumber, 60);
 
     if (!search) {
       return {
@@ -147,8 +162,12 @@ export async function getShipmentsByDeliveryNumber(
 /**
  * BARKOD KAYDETME VE ÇİFT TABLO SENKRONİZASYON MOTORU
  */
-export async function saveArasTracking(deliveryNumber: string, trackingNumber: string, employeeId: string, fileId?: string) {
+export async function saveArasTracking(deliveryNumber: string, trackingNumber: string, _legacyEmployeeId: string, fileId?: string) {
   try {
+    const actor = await requireActor();
+    const delivery = cleanText(deliveryNumber, 60);
+    if (!delivery) return { success: false, error: "Delivery Number boş olamaz." };
+    if (typeof trackingNumber !== "string" || trackingNumber.length > 120) return { success: false, error: "Takip numarası geçersiz." };
     // 1. ADIM: İLK TABLOYU GÜNCELLE VE GÜNCEL VERİYİ GERİ ÇEK (.select().single() ile)
     let query = supabaseAdmin
       .from("erp_raw_shipments")
@@ -156,9 +175,9 @@ export async function saveArasTracking(deliveryNumber: string, trackingNumber: s
         aras_tracking_number: trackingNumber.trim(),
         is_processed_aras: true,
         processed_at: new Date().toISOString(),
-        uploaded_by: employeeId
+        uploaded_by: actor.employeeId ?? actor.userId
       })
-      .eq("delivery_number", deliveryNumber.trim());
+      .eq("delivery_number", delivery);
 
     if (fileId && fileId.trim() !== "") {
       query = query.eq("file_id", fileId);
@@ -215,9 +234,10 @@ export async function saveArasTracking(deliveryNumber: string, trackingNumber: s
 
     // 5. ADIM: ZORUNLU İŞLEM LOGU (transaction_logs)
     await supabaseAdmin.from("transaction_logs").insert({
-      employee_id: employeeId,
-      action: "KARGO_ESLESTIRME",
-      details: `Delivery: ${deliveryNumber} -> Kargo No: ${trackingNo} eşleştirildi ve cargo_records tablosuna aktarıldı.`
+      employee_id: actor.employeeId,
+      branch_id: actor.branchId,
+      action_type: "KARGO_ESLESTIRME",
+      description: `Oturum: ${actor.userId}. Delivery: ${delivery} -> Kargo No: ${trackingNo} eşleştirildi ve cargo_records tablosuna aktarıldı.`
     });
 
     // İşlem başarılı, UI'ı tazele
@@ -232,6 +252,7 @@ export async function saveArasTracking(deliveryNumber: string, trackingNumber: s
 
 export async function getKargoStats(fileId?: string) {
   try {
+    await requireActor();
     let query = supabaseAdmin
       .from("erp_raw_shipments")
       .select("delivery_number, is_processed_aras, processed_at");
@@ -275,6 +296,7 @@ export async function getKargoStats(fileId?: string) {
 
 export async function getProcessedExportData(fileId?: string) {
   try {
+    await requireActor();
     // ERP satırları yalnızca işlenen teslimatları belirler. Gerekçeler cargo_records.note alanındadır.
     let query = supabaseAdmin
       .from("erp_raw_shipments")
@@ -338,6 +360,7 @@ export async function getProcessedExportData(fileId?: string) {
 
 export async function getExactOriginalExportData(fileId?: string) {
   try {
+    await requireActor();
     let query = supabaseAdmin
       .from("erp_raw_shipments")
       .select(`
@@ -366,6 +389,7 @@ export async function getExactOriginalExportData(fileId?: string) {
  */
 export async function getPerformanceByDateRange(startDate: string, endDate: string) {
   try {
+    await requireActor();
     // Supabase tarafında aralık sorgusu yapabilmek için başlangıç ve bitiş saatlerini belirliyoruz
     const start = `${startDate}T00:00:00.000Z`;
     const end = `${endDate}T23:59:59.999Z`;

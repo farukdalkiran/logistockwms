@@ -3,6 +3,8 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { createClient as createSessionClient } from "@/lib/supabase/server";
+import { requireActor } from "@/lib/auth/page-actor";
+import { isGlobalRole, isUuid } from "@/lib/auth/rules";
 import { fetchControlTowerMetrics } from "@/lib/dashboard/control-tower";
 
 const supabaseAdmin = createClient(
@@ -21,10 +23,9 @@ async function fetchDashboardDataCore(userId: string) {
 
   if (!userProfile) throw new Error("Dashboard kullanıcı profili bulunamadı.");
 
-  const isGlobal =
-    userProfile.role === "Developer" ||
-    userProfile.role === "Admin" ||
-    !userProfile.branch_id;
+  const isGlobal = isGlobalRole(userProfile.role);
+  // Şubesi tanımlanmamış hesap "global" sayılmaz; aksi halde tüm şubeleri görürdü.
+  if (!isGlobal && !userProfile.branch_id) throw new Error("Hesaba şube tanımlanmamış.");
 
   const targetBranchId = isGlobal ? null : userProfile.branch_id;
 
@@ -354,7 +355,8 @@ export async function getDashboardDataServer(
 // ============================================================================
 export async function getTransferDetailsServer(transferId: string) {
   try {
-    if (!transferId) {
+    const actor = await requireActor();
+    if (!isUuid(transferId)) {
       return { success: false, error: "Transfer ID belirtilmedi." };
     }
 
@@ -367,6 +369,9 @@ export async function getTransferDetailsServer(transferId: string) {
 
     if (txError || !transfer) {
       return { success: false, error: "Transfer kaydı bulunamadı." };
+    }
+    if (!actor.isGlobal && ![transfer.from_branch_id, transfer.to_branch_id].includes(actor.branchId)) {
+      return { success: false, error: "Bu transfer şubenize ait değil." };
     }
 
     // 2. Sadece Bu Transfere Ait Kalemleri, Logları, İlgili 2 Şubeyi ve Kargo Firmasını Çek

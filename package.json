@@ -1,84 +1,46 @@
 {
-
   "name": "logistock-wms",
-
   "version": "0.1.0",
-
   "engines": {
-
     "node": "22.x"
-
   },
-
   "scripts": {
-
     "dev": "next dev",
-
     "build": "next build",
-
     "start": "next start",
-
     "lint": "eslint",
-
     "test:missing-part-email": "node --experimental-strip-types --test tests/missing-part-email.test.mjs tests/cargo-contact.test.mjs",
-
     "test:sarf-catalog": "node --test tests/sarf-catalog.test.mjs"
-
   },
-
   "dependencies": {
-
     "@supabase/ssr": "^0.10.3",
-
     "@supabase/supabase-js": "^2.105.1",
-
     "cheerio": "^1.2.0",
-
     "clsx": "^2.1.1",
-
     "html-to-image": "^1.11.13",
-
     "html5-qrcode": "^2.3.8",
-
     "lucide-react": "^1.12.0",
-
-    "next": "16.2.4",
-
+    "next": "16.5.3",
     "qrcode.react": "^4.2.0",
-
     "react": "19.2.4",
-
     "react-dom": "19.2.4",
-
     "react-hot-toast": "^2.6.0",
-
     "recharts": "^3.10.1",
-
     "tailwind-merge": "^3.5.0",
-
-    "xlsx": "^0.18.5"
-
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
-
   "devDependencies": {
-
     "@tailwindcss/postcss": "^4",
-
     "@types/node": "^20",
-
     "@types/react": "^19",
-
     "@types/react-dom": "^19",
-
     "eslint": "^9",
-
-    "eslint-config-next": "16.2.4",
-
+    "eslint-config-next": "16.5.3",
     "tailwindcss": "^4",
-
     "typescript": "^5"
-
+  },
+  "overrides": {
+    "css-what": "^8.1.0",
+    "parse5": "^8.1.1"
   }
-
 }
-

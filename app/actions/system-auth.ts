@@ -2,6 +2,7 @@
 "use server";
 
 import { createClient } from "@supabase/supabase-js";
+import { requireActor } from "@/lib/auth/page-actor";
 import { requireTerminalSession } from "@/lib/terminal-employee-access";
 
 // RLS kalkanını delen Admin İstemcisi
@@ -13,6 +14,8 @@ const supabaseAdmin = createClient(
 // 1. Guard İçin Yetki Çözücü
 export async function getRolePermissionsServer(roleCode: string) {
   try {
+    const actor = await requireActor();
+    if (!actor.isGlobal && roleCode !== actor.role) return { success: false, permissions: [] };
     const { data, error } = await supabaseAdmin
       .from("roles")
       .select("permissions")

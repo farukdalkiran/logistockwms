@@ -20,7 +20,7 @@ export default async function RoleSettingsPage() {
     .single();
 
   // Developer veya Global Admin değilse yetkisiz sayfasına at
-  const isGlobal = profile?.role === "Developer" || profile?.branch_id === null;
+  const isGlobal = profile?.role === "Developer";
   if (!isGlobal) {
     redirect("/management/unauthorized");
   }

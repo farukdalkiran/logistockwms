@@ -13,12 +13,18 @@ export async function proxy(req: NextRequest) {
   const path = req.nextUrl.pathname;
 
   // 1. STATİK DOSYALAR VE API İSTİSNALARI (Performans)
+  // İstisna yalnızca dosya okuma içindir: sunucu işlemleri herhangi bir adrese
+  // POST edilebildiğinden, ".png" ile biten bir yol oturum kontrolünü atlatamaz.
+  const isServerAction = req.headers.has("next-action");
+  const isRead = (req.method === "GET" || req.method === "HEAD") && !isServerAction;
   if (
-    path === "/robots.txt" ||
-    path === "/sitemap.xml" ||
-    path.startsWith("/_next") ||
-    path.startsWith("/favicon.ico") ||
-    path.match(/\.(png|jpg|jpeg|gif|svg)$/)
+    isRead && (
+      path === "/robots.txt" ||
+      path === "/sitemap.xml" ||
+      path.startsWith("/_next") ||
+      path.startsWith("/favicon.ico") ||
+      path.match(/\.(png|jpg|jpeg|gif|svg)$/)
+    )
   ) {
     return res;
   }
@@ -59,6 +65,10 @@ export async function proxy(req: NextRequest) {
 
   // A. HİÇ OTURUM YOKSA VEYA TOKEN GEÇERSİZ KALMIŞSA (!user)
   if (!user) {
+    // Giriş ekranı sunucu işlemi kullanmaz; oturumsuz çağrı buradan geçemez.
+    if (isServerAction) {
+      return new NextResponse(null, { status: 401, headers: { "Cache-Control": "no-store" } });
+    }
     if (path !== "/login") {
       const loginUrl = new URL("/login", req.url);
       // A fresh visit to the public entry point should resolve to the canonical login URL.

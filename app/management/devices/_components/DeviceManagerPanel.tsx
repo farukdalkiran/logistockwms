@@ -58,7 +58,7 @@ export default function DeviceManagerPanel({ managerId, managerBranchId, isGloba
     
     if (res.success) {
       setFeedback({ type: "success", msg: `${empName} cihaz bağlantısı koparıldı.` });
-      setEmployees(prev => prev.map(emp => emp.id === employeeId ? { ...emp, device_token: null } : emp));
+      setEmployees(prev => prev.map(emp => emp.id === employeeId ? { ...emp, is_paired: false } : emp));
       router.refresh();
     } else {
       setFeedback({ type: "error", msg: res.message || "İşlem başarısız." });
@@ -177,7 +177,7 @@ export default function DeviceManagerPanel({ managerId, managerBranchId, isGloba
                 </thead>
                 <tbody className="font-bold text-slate-700 divide-y divide-slate-100">
                   {filteredEmployees.map((emp) => {
-                    const isPaired = !!emp.device_token;
+                    const isPaired = emp.is_paired === true;
 
                     return (
                       <tr key={emp.id} className="hover:bg-slate-50 transition-colors">

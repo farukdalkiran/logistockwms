@@ -18,8 +18,10 @@ export default async function AttendanceEditorPage() {
     .single();
   if (!profile) redirect("/management");
 
-  const isGlobal = !profile?.branch_id || profile?.role === 'Developer' || profile?.role === 'Admin';
+  const isGlobal = profile?.role === 'Developer' || profile?.role === 'Admin';
   
+  if (!isGlobal && !profile.branch_id) redirect("/management");
+
   // 🛡️ YÖNETİCİ KİMLİĞİ (Terminal ID'si olan 39760 atandı)
   const managerMock = {
     id: "39760", 

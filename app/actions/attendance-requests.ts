@@ -2,6 +2,8 @@
 
 import { createClient } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
+import { assertActorBranch, requirePageActor } from '@/lib/auth/page-actor';
+import { assertUuid, cleanText, isManagerTitle } from '@/lib/auth/rules';
 
 // ============================================================================
 // 1. GÜVENLİK VE VERİTABANI İSTEMCİSİ (SERVICE ROLE BYPASS)
@@ -35,14 +37,6 @@ function roundToNext15Minutes(date: Date): Date {
   return newDate;
 }
 
-const checkIsManager = (title?: string) => {
-  if (!title) return false;
-  const lowerTitle = title.toLocaleLowerCase("tr-TR");
-  return [
-    "yönetici", "müdür", "şef", "admin", "developer", "uzman", "lider"
-  ].some((keyword) => lowerTitle.includes(keyword));
-};
-
 // ============================================================================
 // 3. ANA SUNUCU AKSİYONU: TALEPLERİ VE DOĞRUDAN DÜZELTMELERİ İŞLEME
 // ============================================================================
@@ -59,6 +53,10 @@ type LogRequestParams = {
 
 export async function submitLogRequest(params: LogRequestParams) {
   try {
+    const actor = await requirePageActor('/management/hr/logs');
+    if (!["NEW", "EDIT", "DELETE"].includes(params?.action_mode)) return { success: false, message: 'BİLİNMEYEN İŞLEM TİPİ' };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(params.request_date))) return { success: false, message: 'TALEP TARİHİ GEÇERSİZ!' };
+    const reason = cleanText(params.reason, 500);
     // 1. Personel Doğrulaması ve Şube Kilit Kontrolü (Cross-Branch Lock)
     const { data: employee, error: empError } = await supabaseAdmin
       .from('employees')
@@ -72,14 +70,19 @@ export async function submitLogRequest(params: LogRequestParams) {
     }
 
     // Global Yetki Değilse ve Şubeler Eşleşmiyorsa Reddet
-    if (params.manager_branch_id && employee.branch_id !== params.manager_branch_id) {
-      return { 
-        success: false, 
-        message: `GÜVENLİK İHLALİ: ${employee.full_name.toUpperCase()} FARKLI BİR ŞUBEYE KAYITLI!` 
-      };
+    // Şube istemciden değil, oturumdaki profilden gelir.
+    assertActorBranch(actor, employee.branch_id);
+
+    // Düzenlenen/silinen kayıt gerçekten bu personele ait bir mesai olmalı.
+    if (params.attendance_id) {
+      assertUuid(params.attendance_id, 'Mesai kaydı');
+      const { data: record } = await supabaseAdmin.from('attendance')
+        .select('id, status').eq('id', params.attendance_id).eq('employee_id', employee.id).maybeSingle();
+      if (!record) return { success: false, message: 'MESAİ KAYDI BU PERSONELE AİT DEĞİL!' };
+      if (record.status?.startsWith('LEAVE_')) return { success: false, message: 'İZİN KAYDI BURADAN DEĞİŞTİRİLEMEZ!' };
     }
 
-    const isManager = checkIsManager(employee.position_title);
+    const isManager = isManagerTitle(employee.position_title);
 
     // 2. Zaman ve Puantaj Hesaplamaları (DELETE Değilse)
     let inIso: string | null = null;
@@ -123,14 +126,15 @@ export async function submitLogRequest(params: LogRequestParams) {
         const { error: delError } = await supabaseAdmin
           .from('attendance')
           .delete()
-          .eq('id', params.attendance_id);
+          .eq('id', params.attendance_id)
+          .eq('employee_id', employee.id);
           
         if (delError) throw delError;
 
         await supabaseAdmin.from('transaction_logs').insert({
           employee_id: employee.id,
           action_type: 'DELETE_ATTENDANCE_LOG',
-          description: `Kayıt Silindi. Tarih: ${params.request_date}. Neden: ${params.reason}`
+          description: `Kayıt Silindi. Tarih: ${params.request_date}. Neden: ${reason}. Oturum: ${actor.userId}`
         });
 
         revalidatePath('/management/hr');
@@ -157,7 +161,7 @@ export async function submitLogRequest(params: LogRequestParams) {
         await supabaseAdmin.from('transaction_logs').insert({
           employee_id: employee.id,
           action_type: 'MANUAL_ATTENDANCE_LOG',
-          description: `Yeni Kayıt Eklendi (Oto-Onay). Neden: ${params.reason}`
+          description: `Yeni Kayıt Eklendi (Oto-Onay). Neden: ${reason}. Oturum: ${actor.userId}`
         });
 
         revalidatePath('/management/hr');
@@ -178,14 +182,15 @@ export async function submitLogRequest(params: LogRequestParams) {
             working_hours: outIso ? parseFloat(netWorkingHours.toFixed(2)) : null,
             status: 'MANUAL_EDIT_AUTO_APPROVED'
           })
-          .eq('id', params.attendance_id);
+          .eq('id', params.attendance_id)
+          .eq('employee_id', employee.id);
 
         if (updError) throw updError;
 
         await supabaseAdmin.from('transaction_logs').insert({
           employee_id: employee.id,
           action_type: 'MANUAL_ATTENDANCE_LOG',
-          description: `Kayıt Güncellendi (Oto-Onay). Neden: ${params.reason}`
+          description: `Kayıt Güncellendi (Oto-Onay). Neden: ${reason}. Oturum: ${actor.userId}`
         });
 
         revalidatePath('/management/hr');
@@ -207,7 +212,7 @@ export async function submitLogRequest(params: LogRequestParams) {
           request_date: params.request_date,
           req_check_in: params.action_mode === "DELETE" ? null : inIso,
           req_check_out: params.action_mode === "DELETE" ? null : outIso,
-          reason: params.reason,
+          reason,
           status: 'PENDING'
         });
 

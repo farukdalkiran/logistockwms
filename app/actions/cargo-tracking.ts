@@ -1,15 +1,17 @@
 "use server";
 
 import * as cheerio from "cheerio";
+import { requireActor } from "@/lib/auth/page-actor";
 
 export async function getPublicArasTracking(trackingNo: string) {
   try {
-    if (!trackingNo || trackingNo.trim() === "") {
+    await requireActor();
+    if (typeof trackingNo !== "string" || !/^[A-Za-z0-9-]{4,40}$/.test(trackingNo)) {
       throw new Error("Geçerli bir takip numarası girilmedi.");
     }
 
     // 1. Aras Kargo sunucularına tarayıcı gibi istek atıyoruz
-    const response = await fetch(`https://kargotakip.araskargo.com.tr/mainpage.aspx?code=${trackingNo}`, {
+    const response = await fetch(`https://kargotakip.araskargo.com.tr/mainpage.aspx?code=${encodeURIComponent(trackingNo)}`, {
       method: "GET",
       headers: {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",

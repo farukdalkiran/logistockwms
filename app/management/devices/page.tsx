@@ -55,7 +55,7 @@ export default async function DevicesPage() {
   }
 
   // 3. RLS Yetki Kalkanı Kararı: Sadece Developer ve Admin'ler tüm sistemi görebilir.
-  const isGlobal = profile.role === "Developer" || profile.role === "Admin" || !profile.branch_id;
+  const isGlobal = profile.role === "Developer" || profile.role === "Admin";
 
   return (
     <main className="p-4 md:p-8 bg-slate-100 min-h-[calc(100vh-64px)] w-full overflow-hidden">

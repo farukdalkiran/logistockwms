@@ -40,7 +40,12 @@ export async function getActiveCargoSessions(branchId: string) {
 // KRİTİK FİX: Zaman damgası bağımlılığı kaldırılarak hata riski 0'a indirildi
 export async function getSessionLogsServer(sessionId: string) {
   try {
-    await requireTerminalSession(supabaseAdmin);
+    const { session } = await requireTerminalSession(supabaseAdmin);
+    const { data: owner } = await supabaseAdmin.from("cargo_sessions")
+      .select("branch_id").eq("id", sessionId).maybeSingle();
+    if (!owner || (session.bid !== null && owner.branch_id !== session.bid)) {
+      return { success: false, error: "Kargo oturumu bu şubeye ait değil." };
+    }
     const { data, error } = await supabaseAdmin
       .from("cargo_logs")
       .select("tracking_number")
@@ -87,6 +92,9 @@ async function assertActiveCargoSession(sessionId: string) {
 export async function logCargoBarcodeServer(sessionId: string, trackingNumber: string) {
   try {
     await assertActiveCargoSession(sessionId);
+    if (typeof trackingNumber !== "string" || !trackingNumber.trim() || trackingNumber.length > 120) {
+      return { success: false, error: "Barkod geçersiz." };
+    }
     const { error } = await supabaseAdmin
       .from("cargo_logs")
       .insert([{ session_id: sessionId, tracking_number: trackingNumber }]);
@@ -101,6 +109,9 @@ export async function logCargoBarcodeServer(sessionId: string, trackingNumber: s
 export async function completeCargoSessionServer(sessionId: string, totalItems: number) {
   try {
     await assertActiveCargoSession(sessionId);
+    if (!Number.isSafeInteger(totalItems) || totalItems < 0 || totalItems > 100_000) {
+      return { success: false, error: "Toplam adet geçersiz." };
+    }
     const { error } = await supabaseAdmin
       .from("cargo_sessions")
       .update({ status: "COMPLETED", completed_at: new Date().toISOString(), total_items: totalItems })

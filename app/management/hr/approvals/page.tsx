@@ -22,7 +22,7 @@ export default async function HrLogsPage({
     .eq("id", user.id)
     .single();
 
-  const isGlobal = profile?.role === "Developer" || profile?.role === "Admin" || profile?.branch_id === null;
+  const isGlobal = profile?.role === "Developer" || profile?.role === "Admin";
   const managerBranchId = profile?.branch_id || "GLOBAL";
   const { tab } = await searchParams;
   const initialTab = tab === "attendance" ? "ATTENDANCE" : "LEAVES";

@@ -1,7 +1,8 @@
 "use server";
 
 import { createClient } from "@supabase/supabase-js";
-import { createClient as createSessionClient } from "@/lib/supabase/server";
+import { requirePageActor } from "@/lib/auth/page-actor";
+import { assertUuid, cleanText } from "@/lib/auth/rules";
 import { istanbulDate } from "@/lib/attendance/day-coverage";
 
 // RLS kısıtlamalarını by-pass eden Master Admin İstemcisi
@@ -10,16 +11,10 @@ const supabaseAdmin = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
 
+/** Mesai düzenleme yetkisi: sayfa izni + şube kapsamı. branchId null ise tüm şubeler. */
 async function requireEditorActor() {
-  const session=await createSessionClient();
-  const {data:claims,error}=await session.auth.getClaims();
-  if(error || !claims?.claims?.sub)throw new Error("Oturum açmanız gerekiyor.");
-  const {data:profile, error:profileError}=await supabaseAdmin.from("profiles")
-    .select("role,branch_id").eq("id",claims.claims.sub).single();
-  if(profileError || !profile)throw new Error("Kullanıcı profili bulunamadı.");
-  if(profile.role==="Developer"||profile.role==="Admin")return {branchId:null};
-  if(!profile.branch_id)throw new Error("Şubeye bağlı bir kullanıcı hesabı gerekli.");
-  return {branchId:profile.branch_id as string};
+  const actor = await requirePageActor("/management/hr/attendance-editor", "/management/hr/minieditpanel");
+  return { ...actor, branchId: actor.isGlobal ? null : actor.branchId };
 }
 
 interface DirectAttendancePayload {
@@ -37,6 +32,8 @@ interface DirectAttendancePayload {
 export async function upsertDirectAttendance(data: DirectAttendancePayload) {
   try {
     const actor=await requireEditorActor();
+    if (data.record_id) assertUuid(data.record_id, "Mesai kaydı");
+    const note = cleanText(data.note, 500);
     // 1. GİRİŞ SAATİNİ HESAPLA (Zorunlu)
     const checkInDate = new Date(`${data.target_date}T${data.check_in}:00+03:00`);
     const checkInISO = checkInDate.toISOString();
@@ -104,7 +101,7 @@ export async function upsertDirectAttendance(data: DirectAttendancePayload) {
       break_hours: breakHours,
       working_hours: workingHours > 0 ? workingHours : 0, 
       status: "ON_TIME",
-      manager_id: data.manager_id
+      manager_id: actor.employeeId
     };
 
     let resultId = null;
@@ -135,15 +132,17 @@ export async function upsertDirectAttendance(data: DirectAttendancePayload) {
       resultId = inserted.id;
     }
 
-    if (!data.is_developer_override) {
-      await supabaseAdmin.from("transaction_logs").insert([{
-        employee_id: data.manager_id,
+    // Denetim kaydı istemciden kapatılamaz; işlemi yapan oturumdan belirlenir.
+    {
+      const { error: logError } = await supabaseAdmin.from("transaction_logs").insert([{
+        employee_id: actor.employeeId,
+        branch_id: emp.branch_id,
         action_type: "ATTENDANCE_RECORD",
         description: existingRecordId 
-          ? `Mesai kaydı GÜNCELLENDİ. Personel: ${data.employee_id}, Tarih: ${data.target_date}, Saat: ${data.check_in}-${data.check_out || 'Çıkış Yok'}. Not: ${data.note}`
-          : `Mesai kaydı EKLENDİ. Personel: ${data.employee_id}, Tarih: ${data.target_date}, Saat: ${data.check_in}-${data.check_out || 'Çıkış Yok'}. Not: ${data.note}`,
-        related_entity_id: resultId
+          ? `Mesai kaydı GÜNCELLENDİ. Personel: ${data.employee_id}, Tarih: ${data.target_date}, Saat: ${data.check_in}-${data.check_out || 'Çıkış Yok'}. Not: ${note}. Kayıt: ${resultId}. Oturum: ${actor.userId}`
+          : `Mesai kaydı EKLENDİ. Personel: ${data.employee_id}, Tarih: ${data.target_date}, Saat: ${data.check_in}-${data.check_out || 'Çıkış Yok'}. Not: ${note}. Kayıt: ${resultId}. Oturum: ${actor.userId}`
       }]);
+      if (logError) console.error("[ATTENDANCE_AUDIT]", logError.code);
     }
 
     return { success: true, message: "MESAİ KAYDI SİSTEME BAŞARIYLA İŞLENDİ." };
@@ -205,10 +204,11 @@ export async function getAttendanceHistory(month: number, year: number, employee
   }
 }
 
-export async function deleteAttendance(recordId: string, managerId: string, isDeveloperOverride: boolean = false) {
+export async function deleteAttendance(recordId: string, _legacyManagerId?: string) {
   try {
     const actor=await requireEditorActor();
-    const {data:existing}=await supabaseAdmin.from("attendance").select("status,branch_id")
+    assertUuid(recordId,"Mesai kaydı");
+    const {data:existing}=await supabaseAdmin.from("attendance").select("status,branch_id,employee_id,check_in_time,check_out_time")
       .eq("id",recordId).maybeSingle();
     if(!existing)throw new Error("Kayıt bulunamadı.");
     if(actor.branchId && existing.branch_id!==actor.branchId)
@@ -222,13 +222,15 @@ export async function deleteAttendance(recordId: string, managerId: string, isDe
 
     if (deleteError) throw deleteError;
 
-    if (!isDeveloperOverride) {
-      await supabaseAdmin.from("transaction_logs").insert([{
-        employee_id: managerId,
+    {
+      const { error: logError } = await supabaseAdmin.from("transaction_logs").insert([{
+        employee_id: actor.employeeId,
+        branch_id: existing.branch_id,
         action_type: "DELETE_ATTENDANCE",
-        description: `Mesai kaydı (ID: ${recordId}) SİLİNDİ.`,
-        related_entity_id: recordId
+        description: `Mesai kaydı (ID: ${recordId}) SİLİNDİ. Personel: ${existing.employee_id}. Oturum: ${actor.userId}`,
+        old_value: JSON.stringify(existing)
       }]);
+      if (logError) console.error("[ATTENDANCE_AUDIT]", logError.code);
     }
 
     return { success: true, message: "Kayıt başarıyla silindi." };

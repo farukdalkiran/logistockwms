@@ -45,6 +45,11 @@ export async function GET() {
     return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
   }
 
+  const { data: hasAccess } = await supabase.rpc("wms_can_access_management_route", { requested_path: "/management/hr" });
+  if (hasAccess !== true) {
+    return NextResponse.json({ error: "Bu alana erişim yetkiniz yok." }, { status: 403 });
+  }
+
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .select("role,branch_id")

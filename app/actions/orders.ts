@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { assertQuantity, assertUuid } from "@/lib/auth/rules";
 
 /**
  * 1. DİNAMİK ÜRÜN HAVUZU GETİRME (CHUNKING MİMARİSİ)
@@ -64,6 +65,20 @@ export async function createOrder(cartItems: any[]) {
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) throw new Error("Oturum bulunamadı. Lütfen tekrar giriş yapın.");
 
+    // Miktar ve ürünler başlık yazılmadan önce doğrulanır.
+    if (!Array.isArray(cartItems) || cartItems.length < 1 || cartItems.length > 1000) throw new Error("Sepet boş veya çok büyük.");
+    const items = cartItems.map(item => ({
+      product_id: assertUuid(item?.product_id, "Ürün"),
+      quantity: assertQuantity(item?.quantity),
+    }));
+    const productIds = [...new Set(items.map(item => item.product_id))];
+    for (let i = 0; i < productIds.length; i += 100) {
+      const batch = productIds.slice(i, i + 100);
+      const { data: active, error: productError } = await supabase.from("products")
+        .select("id").in("id", batch).eq("is_active", true);
+      if (productError || active?.length !== batch.length) throw new Error("Sepette geçersiz veya pasif ürün var.");
+    }
+
     // AŞAMA 2: Profil ve Rol (Developer Bypass) Kontrolü
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
@@ -104,7 +119,7 @@ export async function createOrder(cartItems: any[]) {
     }
 
     // AŞAMA 4: Sepetteki Ürünleri (Order Items) Hazırlama
-    const orderItemsData = cartItems.map(item => ({
+    const orderItemsData = items.map(item => ({
       order_id: order.id,
       product_id: item.product_id,
       requested_qty: item.quantity,

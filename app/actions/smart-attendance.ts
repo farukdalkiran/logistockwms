@@ -1,26 +1,22 @@
 "use server";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
-import { createClient as createSessionClient } from "@/lib/supabase/server";
+import { requirePageActor } from "@/lib/auth/page-actor";
 import { datesForLeave, isISODate } from "@/lib/attendance/leave-records";
 import { istanbulDate, timeAtIstanbul, coveredDayHours, HOLIDAY_WINDOWS, type TimedAttendance, type PublicHoliday } from "@/lib/attendance/day-coverage";
 
 const db=createAdminClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,
  {auth:{autoRefreshToken:false,persistSession:false}});
 async function requireHRActor(employeeIds:string[]) {
- const session=await createSessionClient();
- const {data:claims,error}=await session.auth.getClaims();
- if(error||!claims?.claims?.sub)throw new Error("Giriş yapmanız gerekiyor.");
- const {data:profile}=await db.from("profiles").select("role,branch_id").eq("id",claims.claims.sub).single();
- if(!profile)throw new Error("Kullanıcı profili bulunamadı.");
- if(["Developer","Admin"].includes(profile.role))return;
- if(!profile.branch_id)throw new Error("Şubeye bağlı bir kullanıcı hesabı gerekli.");
+ const actor=await requirePageActor("/management/hr/attendance-editor");
+ if(actor.isGlobal)return actor;
  const unique=[...new Set(employeeIds.filter(Boolean))];
  if(!unique.length)throw new Error("Personel seçiniz.");
  const {data:personnel,error:empError}=await db.from("employees")
    .select("id,branch_id").in("id",unique).eq("is_active",true);
  if(empError || personnel?.length!==unique.length ||
-    personnel?.some(x=>x.branch_id!==profile.branch_id))
+    personnel?.some(x=>x.branch_id!==actor.branchId))
    throw new Error("Yalnızca kendi şubenizdeki personellerin kayıtlarını yönetebilirsiniz.");
+ return actor;
 }
 function datesBetween(start:string,end:string,excluded:string[]) {
  if(!isISODate(start)||!isISODate(end)||start>end)throw new Error("Tarih aralığı hatalı.");
@@ -98,12 +94,12 @@ export async function analyzeAttendanceGaps(
  }catch(e){return {success:false,message:e instanceof Error?e.message:"Tarama hatası."};}
 }
 type BulkGapPayload={date:string;isHoliday:boolean;checkIn:string;checkOut:string;breakMinutes:number;employeeIds:string[]};
-export async function processBulkMissingAttendance(payloads:BulkGapPayload[],managerId:string) {
+export async function processBulkMissingAttendance(payloads:BulkGapPayload[],_legacyManagerId?:string) {
  try{
   if(!Array.isArray(payloads)||payloads.length>92)throw new Error("Tarih sayısı sınırlandı.");
   if(!payloads.length)return {success:true,message:"İşlenecek kayıt yok."};
   const selected=[...new Set(payloads.flatMap(x=>x.employeeIds))];
-  await requireHRActor(selected);
+  const actor=await requireHRActor(selected);
   if(!selected.length)return {success:true,message:"Gerçek eksik gün bulunmuyor."};
   const dates=payloads.map(x=>x.date).sort(),start=dates[0],end=dates[dates.length-1];
   datesBetween(start,end,[]);
@@ -146,7 +142,7 @@ export async function processBulkMissingAttendance(payloads:BulkGapPayload[],man
      check_out_time:timeOut.toISOString(),rounded_check_in:timeIn.toISOString(),
      rounded_check_out:timeOut.toISOString(),break_hours:Number(breakHours.toFixed(2)),
      working_hours:Number((duration-breakHours).toFixed(2)),status:"PRESENT",
-     manager_id:managerId,
+     manager_id:actor.employeeId,
     });
    }
   }
@@ -155,8 +151,8 @@ export async function processBulkMissingAttendance(payloads:BulkGapPayload[],man
    if(error)throw error;
    // Single audit event instead of one REST insert per employee.
    await db.from("transaction_logs").insert({
-    employee_id:managerId,action_type:"BULK_ATTENDANCE_NORMAL",
-    description:`${rows.length} eksik mesai tamamlandı, ${skipped} izin/tatil/mevcut kayıt korundu.`
+    employee_id:actor.employeeId,branch_id:actor.branchId,action_type:"BULK_ATTENDANCE_NORMAL",
+    description:`${rows.length} eksik mesai tamamlandı, ${skipped} izin/tatil/mevcut kayıt korundu. Oturum: ${actor.userId}`
    });
   }
   return {success:true,message:`${rows.length} eksik mesai eklendi. ${skipped} mevcut izin, tatil veya mesai kaydı korunarak atlandı.`};

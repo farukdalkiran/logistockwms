@@ -4,6 +4,20 @@ import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { leaveAttendanceRows } from "@/lib/attendance/leave-records";
 import { istanbulDate } from "@/lib/attendance/day-coverage";
+import { assertActorBranch, requirePageActor, type Actor } from "@/lib/auth/page-actor";
+import { assertUuid, cleanText, isManagerTitle } from "@/lib/auth/rules";
+
+const APPROVALS_PAGE = "/management/hr/approvals";
+
+/** Kararı veren personel: aktif, yönetici unvanlı ve (global değilse) aynı şubeden olmalı. */
+async function requireDecisionMaker(actor: Actor, managerId: string) {
+  if (typeof managerId !== "string" || !/^\d{5}$/.test(managerId)) throw new Error("Yönetici kimliği geçersiz.");
+  const { data: manager } = await actor.db.from("employees")
+    .select("id,branch_id,position_title").eq("id", managerId).eq("is_active", true).maybeSingle();
+  if (!manager || !isManagerTitle(manager.position_title)) throw new Error("Bu işlemi yalnızca aktif yöneticiler yapabilir.");
+  assertActorBranch(actor, manager.branch_id);
+  return manager.id as string;
+}
 
 // ========================================================================
 // 🛡️ TİP TANIMLAMALARI (WMS STRICT TYPING)
@@ -51,8 +65,10 @@ function roundToNext15Minutes(date: Date): Date {
 // ========================================================================
 // 1. ONAY PANELİ VERİLERİNİ ÇEKME (GET PENDING APPROVALS)
 // ========================================================================
-export async function getPendingApprovals(branchId: string | null, isGlobal: boolean): Promise<ActionResponse> {
+// Parametreler geriye uyumluluk içindir; kapsam oturumdaki profilden gelir.
+export async function getPendingApprovals(_branchId: string | null, _isGlobal: boolean): Promise<ActionResponse> {
   try {
+    const actor = await requirePageActor(APPROVALS_PAGE);
     let leavesQuery = supabaseAdmin.from("leave_requests")
       .select("*, employees(full_name, position_title)")
       .eq("status", "PENDING")
@@ -76,7 +92,8 @@ export async function getPendingApprovals(branchId: string | null, isGlobal: boo
       .limit(25);
 
     // WMS Kalkanı: Global yetkili değilse personeli sadece kendi şubesine kilitle
-    if (!isGlobal && branchId && branchId !== "GLOBAL") {
+    if (!actor.isGlobal) {
+      const branchId = actor.branchId!;
       leavesQuery = leavesQuery.eq("branch_id", branchId);
       attendanceQuery = attendanceQuery.eq("branch_id", branchId);
       historyLQuery = historyLQuery.eq("branch_id", branchId);
@@ -113,6 +130,11 @@ export async function getPendingApprovals(branchId: string | null, isGlobal: boo
 // ========================================================================
 export async function processApproval(params: ProcessApprovalParams): Promise<ActionResponse> {
   try {
+    const actor = await requirePageActor(APPROVALS_PAGE);
+    assertUuid(params?.request_id, "Talep");
+    if (params.action !== "APPROVE" && params.action !== "REJECT") throw new Error("Geçersiz karar.");
+    const managerId = await requireDecisionMaker(actor, params.manager_id);
+    const managerNote = cleanText(params.manager_note, 1000);
     const isApprove = params.action === "APPROVE";
     const finalStatus = isApprove ? "APPROVED" : "REJECTED";
 
@@ -127,6 +149,7 @@ export async function processApproval(params: ProcessApprovalParams): Promise<Ac
         .single();
 
       if (reqError || !req) return { success: false, message: "HATA: İlgili talep veritabanında bulunamadı!" };
+      assertActorBranch(actor, req.branch_id);
       if (req.status !== "PENDING") return { success: false, message: "UYARI: Bu talep zaten karara bağlanmış." };
 
       const employee = req.employees;
@@ -168,8 +191,8 @@ export async function processApproval(params: ProcessApprovalParams): Promise<Ac
       // 5. Talebi Güncelle ve Log Bırak
       const {data:updatedRequest,error:requestUpdateError}=await supabaseAdmin.from("leave_requests").update({
         status: finalStatus,
-        manager_id: params.manager_id,
-        manager_note: params.manager_note,
+        manager_id: managerId,
+        manager_note: managerNote,
         updated_at: new Date().toISOString()
       }).eq("id", params.request_id).eq("status","PENDING").select("id").maybeSingle();
       if(requestUpdateError || !updatedRequest)throw requestUpdateError??new Error("Talep zaten değişmiş.");
@@ -188,7 +211,7 @@ export async function processApproval(params: ProcessApprovalParams): Promise<Ac
       await supabaseAdmin.from("transaction_logs").insert({
         employee_id: employee.id,
         action_type: isApprove ? "LEAVE_APPROVED" : "LEAVE_REJECTED",
-        description: `İzin Kararı: [${finalStatus}]. Süre: ${req.requested_days} Gün (${req.leave_type}). Not: ${params.manager_note}`
+        description: `İzin Kararı: [${finalStatus}]. Süre: ${req.requested_days} Gün (${req.leave_type}). Not: ${managerNote}. Oturum: ${actor.userId}`
       });
 
       revalidatePath("/management/hr", "layout");
@@ -206,6 +229,7 @@ export async function processApproval(params: ProcessApprovalParams): Promise<Ac
         .single();
 
       if (reqError || !req) return { success: false, message: "HATA: İlgili talep veritabanında bulunamadı!" };
+      assertActorBranch(actor, req.branch_id);
       if (req.status !== "PENDING") return { success: false, message: "UYARI: Bu talep zaten karara bağlanmış." };
 
       const employee = req.employees;
@@ -213,7 +237,9 @@ export async function processApproval(params: ProcessApprovalParams): Promise<Ac
       if (isApprove) {
         if (req.request_type === "DELETE_LOG") {
           // Talebin amacı bir puantajı iptal etmek/silmek ise
-          await supabaseAdmin.from("attendance").delete().eq("id", req.attendance_id);
+          const { error } = await supabaseAdmin.from("attendance").delete()
+            .eq("id", req.attendance_id).eq("employee_id", req.employee_id);
+          if (error) throw error;
         } else {
           // 1970 HATASI İZOLASYONU: Değerler güvenli şekilde kontrol ediliyor
           const hasCheckIn = !!req.req_check_in;
@@ -252,7 +278,9 @@ export async function processApproval(params: ProcessApprovalParams): Promise<Ac
 
           if (req.attendance_id) {
             // Var olan mesai kaydını güncelle
-            await supabaseAdmin.from("attendance").update(payload).eq("id", req.attendance_id);
+            const { error } = await supabaseAdmin.from("attendance").update(payload)
+              .eq("id", req.attendance_id).eq("employee_id", req.employee_id);
+            if (error) throw error;
           } else {
             // Unutulmuş mesaiyi sıfırdan oluştur
             await supabaseAdmin.from("attendance").insert({
@@ -267,15 +295,15 @@ export async function processApproval(params: ProcessApprovalParams): Promise<Ac
       // Talebi Güncelle ve Log Bırak
       await supabaseAdmin.from("attendance_requests").update({
         status: finalStatus,
-        manager_id: params.manager_id,
-        manager_note: params.manager_note,
+        manager_id: managerId,
+        manager_note: managerNote,
         updated_at: new Date().toISOString()
       }).eq("id", params.request_id);
 
       await supabaseAdmin.from("transaction_logs").insert({
         employee_id: employee.id,
         action_type: isApprove ? "ATTENDANCE_APPROVED" : "ATTENDANCE_REJECTED",
-        description: `Mesai Kararı: [${finalStatus}]. Tip: ${req.request_type}. Not: ${params.manager_note}`
+        description: `Mesai Kararı: [${finalStatus}]. Tip: ${req.request_type}. Not: ${managerNote}. Oturum: ${actor.userId}`
       });
 
       revalidatePath("/management/hr", "layout");

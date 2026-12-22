@@ -2,22 +2,32 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
+import { requireActor } from "@/lib/auth/page-actor";
+import { cleanText } from "@/lib/auth/rules";
+
+const MAX_ROWS = 20_000;
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
 
-export async function uploadArasExcelToServer(parsedData: any[], employeeId: string, fileName: string) {
+export async function uploadArasExcelToServer(parsedData: any[], _legacyEmployeeId: string, fileName: string) {
   try {
-    if (!parsedData || parsedData.length === 0) {
+    const actor = await requireActor();
+    const safeName = cleanText(fileName, 200).toUpperCase();
+    if (!safeName) return { success: false, error: "Dosya adı boş olamaz." };
+    if (Array.isArray(parsedData) && parsedData.length > MAX_ROWS) {
+      return { success: false, error: `Tek dosyada en fazla ${MAX_ROWS} satır yüklenebilir.` };
+    }
+    if (!Array.isArray(parsedData) || parsedData.length === 0) {
       return { success: false, error: "Yüklenen Excel dosyası boş." };
     }
 
     // 1. Önce aras_files tablosuna yeni klasörü (Batch Profilini) kaydet
     const { data: fileRecord, error: fileError } = await supabaseAdmin
       .from("aras_files")
-      .insert([{ filename: fileName.trim().toUpperCase() }])
+      .insert([{ filename: safeName }])
       .select("id")
       .single();
 
@@ -59,7 +69,7 @@ export async function uploadArasExcelToServer(parsedData: any[], employeeId: str
       invoice_number: row["Invoice"]?.toString().trim() || null,
       
       is_processed_aras: false,
-      uploaded_by: employeeId,
+      uploaded_by: actor.employeeId ?? actor.userId,
     }));
 
     // 3. Siparişleri veritabanına aktar
