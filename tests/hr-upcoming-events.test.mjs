@@ -92,7 +92,7 @@ test("Faruk receives the Boss title and Emre Yorulmaz receives the LEGO intellig
   assert.equal(getEmployeeFunTitle("Developer", undefined, false, "39760").title, "Boss");
   const title = getEmployeeFunTitle("Depo Personeli", undefined, false, "10294");
   assert.equal(title.title, "LEGO İstihbarat Teşkilatı");
-  assert.match(title.detail, /ajanlık mizahı/);
+  assert.match(title.detail, /ajanlık faaliyetleri/);
 });
 
 test("selected team members keep their official title without an extra playful title", () => {
