@@ -29,7 +29,7 @@ export async function runExport(
   const target = selectedFileId || "TUMU";
   if (mode === "short") {
     downloadCsv(
-      `ARAS_CIKTI_${target}_${stamp}.csv`,
+      `KARGO_CIKTI_${target}_${stamp}.csv`,
       ["Delivery Number", "Takip Numarası / Eksik Bilgi Nedeni"],
       data.map((row) =>
         Array.isArray(row)
@@ -55,7 +55,7 @@ export async function runExport(
     }));
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, sheet, "Kargo Gönderileri");
-    XLSX.writeFile(workbook, `TOPLU_ARAS_EXCEL_${target}_${stamp}.xlsx`, {
+    XLSX.writeFile(workbook, `TOPLU_KARGO_EXCEL_${target}_${stamp}.xlsx`, {
       compression: true,
     });
   }

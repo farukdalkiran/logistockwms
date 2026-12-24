@@ -250,32 +250,58 @@ export async function saveArasTracking(deliveryNumber: string, trackingNumber: s
   }
 }
 
+/** İstatistik satırlarını paralel sayfalarla okur; id sırası sayfalar arasında kayıt atlanmasını önler. */
+async function fetchStatsRows(fileId?: string) {
+  type StatsRow = { delivery_number: string | null; is_processed_aras: boolean | null; processed_at: string | null };
+  const size = 1000;
+  const page = (from: number, withCount = false) => {
+    let query = supabaseAdmin
+      .from("erp_raw_shipments")
+      .select("delivery_number, is_processed_aras, processed_at", withCount ? { count: "exact" } : undefined)
+      .order("id", { ascending: true })
+      .range(from, from + size - 1);
+    if (fileId?.trim()) query = query.eq("file_id", fileId.trim());
+    return query;
+  };
+  const first = await page(0, true);
+  if (first.error) throw first.error;
+  const rows = [...(first.data ?? [])] as StatsRow[];
+  const starts: number[] = [];
+  for (let from = size; from < (first.count ?? 0); from += size) starts.push(from);
+  // Aynı anda en fazla 6 istek: veritabanını yormadan bekleme süresini kısaltır.
+  for (let i = 0; i < starts.length; i += 6) {
+    const results = await Promise.all(starts.slice(i, i + 6).map((from) => page(from)));
+    for (const result of results) {
+      if (result.error) throw result.error;
+      rows.push(...((result.data ?? []) as StatsRow[]));
+    }
+  }
+  return rows;
+}
+
+const istanbulDay = (value: string | Date) =>
+  new Date(value).toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" });
+
 export async function getKargoStats(fileId?: string) {
   try {
     await requireActor();
-    let query = supabaseAdmin
-      .from("erp_raw_shipments")
-      .select("delivery_number, is_processed_aras, processed_at");
-
-    if (fileId && fileId.trim() !== "") {
-      query = query.eq("file_id", fileId);
-    }
-
-    const data = await fetchAllRows(query);
-
-    const filesRes = await supabaseAdmin.from("aras_files").select("id", { count: 'exact' });
-    const totalFiles = filesRes.count || 0;
+    const [data, filesRes] = await Promise.all([
+      fetchStatsRows(fileId),
+      supabaseAdmin.from("aras_files").select("id", { count: "exact", head: true }),
+    ]);
 
     const uniqueAll = new Set();
     const uniqueProcessed = new Set();
     const uniqueToday = new Set();
-    const todayStr = new Date().toISOString().split('T')[0];
+    // "Bugün" Türkiye gününe göredir; UTC kullanılınca 00:00-03:00 arası düne yazılıyordu.
+    const today = istanbulDay(new Date());
+    const recent = Date.now() - 48 * 60 * 60 * 1000;
 
     data.forEach(row => {
       uniqueAll.add(row.delivery_number);
       if (row.is_processed_aras) {
         uniqueProcessed.add(row.delivery_number);
-        if (row.processed_at && row.processed_at.startsWith(todayStr)) {
+        if (row.processed_at && Date.parse(row.processed_at) > recent && istanbulDay(row.processed_at) === today) {
           uniqueToday.add(row.delivery_number);
         }
       }
@@ -283,7 +309,7 @@ export async function getKargoStats(fileId?: string) {
 
     return {
       success: true,
-      totalFiles: totalFiles,
+      totalFiles: filesRes.count || 0,
       total: uniqueAll.size,
       processed: uniqueProcessed.size,
       today: uniqueToday.size

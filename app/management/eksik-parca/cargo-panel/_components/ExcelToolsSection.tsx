@@ -21,7 +21,7 @@ export default function ExcelToolsSection({
   exportCsv,
 }: ExcelToolsSectionProps) {
   return (
-    <section id="aras-excel-tools" aria-labelledby="aras-excel-title" className="scroll-mt-6">
+    <section id="excel-merkezi" aria-labelledby="aras-excel-title" className="scroll-mt-6">
       <style>{`
           @keyframes arasExcelBorderFlow {
             0% { background-position: 0% 50%; }

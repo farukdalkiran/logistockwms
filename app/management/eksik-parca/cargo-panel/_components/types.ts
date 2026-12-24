@@ -1,3 +1,6 @@
+import type { CargoProcessType } from "@/app/actions/aras-panel-v2";
+import type { PostalMatch } from "@/lib/postal-match";
+
 export type Shipment = {
   id: string;
   file_id: string | null;
@@ -21,6 +24,39 @@ export type Group = {
   count: number;
   uniqueSd: string[];
   processed: boolean;
+  /** Gönderinin bulunduğu tüm profiller (aynı numara birden fazla dosyada olabilir). */
+  profileIds: string[];
+  /** Kayıt geçici havuzda iptal edilmişse kullanıcı kaydetmeden önce uyarılır. */
+  cancelled: boolean;
+  canSave: boolean;
+  postal: PostalMatch;
+};
+export type ExistingRecord = {
+  id: string;
+  missing_address: boolean | null;
+  is_returned: boolean | null;
+  is_cancelled: boolean | null;
+  aras_tracking_number: string | null;
+  note: string | null;
+};
+export type LookupResponse = {
+  success: true;
+  records: Shipment[];
+  fileId: string;
+  switched: boolean;
+  profileIds: string[];
+  existing: ExistingRecord | null;
+  canSave: boolean;
+  postal: PostalMatch;
+};
+/** Bu oturumda kaydedilenler; yalnızca ekranda tutulur, tarayıcıya yazılmaz. */
+export type RecentItem = {
+  delivery: string;
+  fileId: string;
+  name: string;
+  type: CargoProcessType;
+  detail: string;
+  time: string;
 };
 export type Stats = {
   totalFiles: number;

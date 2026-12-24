@@ -10,6 +10,8 @@
     "start": "next start",
     "lint": "eslint",
     "test:missing-part-email": "node --experimental-strip-types --test tests/missing-part-email.test.mjs tests/cargo-contact.test.mjs",
+    "test:cargo-save": "node --experimental-strip-types --test tests/cargo-save.test.mjs",
+    "test:postal-codes": "node --experimental-strip-types --test tests/postal-match.test.mjs",
     "test:sarf-catalog": "node --test tests/sarf-catalog.test.mjs"
   },
   "dependencies": {

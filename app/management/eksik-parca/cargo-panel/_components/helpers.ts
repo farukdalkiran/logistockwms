@@ -1,13 +1,14 @@
 import type { CargoProcessType } from "@/app/actions/aras-panel-v2";
+import type { PostalPlace } from "@/lib/postal-match";
 import type { Option } from "./types";
 
-export const CARD = "rounded-[5px] border border-slate-200 bg-white shadow-sm";
+export const CARD = "rounded-lg border border-slate-200 bg-white shadow-sm";
 export const LABEL =
   "block text-sm font-semibold text-slate-700";
 export const INPUT =
-  "h-11 w-full rounded-[4px] border border-slate-300 bg-white px-3 text-base text-slate-900 outline-none transition focus:border-rose-500 focus:ring-2 focus:ring-rose-100 disabled:bg-slate-100";
+  "h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-base text-slate-900 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15 disabled:bg-slate-100";
 export const BTN =
-  "inline-flex min-h-10 items-center justify-center gap-2 rounded-[4px] border px-3.5 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex min-h-10 items-center justify-center gap-2 rounded-md border px-3.5 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
 export const BTN_OUTLINE = `${BTN} border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50`;
 
 export const MISSING_OPTIONS: Option[] = [
@@ -49,6 +50,49 @@ export const RETURN_LABELS: Record<string, string> = {
 export const TEXT_ISSUE =
   /(EKS[Iİ]K|ADRES|MAHALLE|TELEFON|POSTA KODU|[Iİ]L[CÇ]E|APARTMAN|YANLI[SŞ]|HATALI|İLETİŞİM)/i;
 export const TRACKING_PATTERN = /^[A-Z0-9]{10,32}$/;
+
+/** globals.css tüm düğmelere 38px yükseklik ve basınca küçülme verir; dokunma alanları için "!" gerekir. */
+export const TOUCH = "min-h-11! active:scale-100!";
+
+/** "Göztepe Mah." veya "Çukurköy Köyü, Yukarı" */
+export const placeLabel = (place: PostalPlace) => (place.village ? place.name : `${place.name} Mah.`);
+
+/** Oturum bittiğinde proxy HTML giriş sayfasına yönlendirir; bunu anlaşılır bir hataya çevirir. */
+export async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(url, { signal, headers: { Accept: "application/json" } });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new Error("Sunucuya ulaşılamadı. İnternet bağlantısını kontrol edip tekrar deneyin.");
+  }
+  if (response.redirected || !response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error("Oturumunuz sona ermiş. Sayfayı yenileyip yeniden giriş yapın.");
+  }
+  const body = (await response.json()) as T & { error?: string };
+  if (!response.ok) throw new Error(body.error ?? "İstek tamamlanamadı. Tekrar deneyin.");
+  return body;
+}
+
+/** Yerel ağ adresinde (http) panoya erişim kapalıdır; o durumda seçip kopyalama kullanılır. */
+export async function copyText(value: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch {
+    const active = document.activeElement as HTMLElement | null;
+    const area = document.createElement("textarea");
+    area.value = value;
+    area.readOnly = true;
+    area.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.appendChild(area);
+    area.select();
+    const copied = document.execCommand("copy");
+    area.remove();
+    active?.focus({ preventScroll: true });
+    return copied;
+  }
+}
 
 export function normalizeResult<T>(res: unknown): T[] {
   if (Array.isArray(res)) return res as T[];
@@ -162,7 +206,7 @@ export const ORIGINAL_COLUMNS: Array<[string, string]> = [
   ["Commodity Code from Plant", "commodity_code"],
   ["Net Weight(gm)", "net_weight_gm"],
   ["Invoice", "invoice_number"],
-  ["Aras Kargo Takip No", "aras_tracking_number"],
+  ["Kargo Takip No", "aras_tracking_number"],
 ];
 
 export function formatPhoneForCopy(value: string | null) {

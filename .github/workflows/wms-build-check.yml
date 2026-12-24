@@ -29,8 +29,12 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Multinet calculations
         run: node --experimental-strip-types --test tests/multinet.test.mjs
-      - name: Aras CSV reason regression
+      - name: Cargo CSV reason regression
         run: node --experimental-strip-types --test tests/cargo-export.test.mjs
+      - name: Cargo panel save regression
+        run: node --experimental-strip-types --test tests/cargo-save.test.mjs
+      - name: Postal code matching regression
+        run: node --experimental-strip-types --test tests/postal-match.test.mjs
       - name: HR leave import regression
         run: node --experimental-strip-types --test tests/hr-leave-management.test.mjs
       - name: Attendance missing checkout regression

@@ -138,7 +138,7 @@ export async function saveCargoPanelRecord(
         INVALID_TRACKING_TEXT.test(trackingNumber)
       ) {
         throw new Error(
-          "Geçerli Aras takip numarası girin (10-32 karakter, harf/rakam). 5-6 haneli kod veya hata açıklaması kabul edilmez.",
+          "Geçerli takip numarası girin (10-32 karakter, harf/rakam). 5-6 haneli kod veya hata açıklaması kabul edilmez.",
         );
       }
       note = extraNote || null;

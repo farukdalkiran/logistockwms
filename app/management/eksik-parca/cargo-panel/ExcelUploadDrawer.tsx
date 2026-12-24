@@ -145,7 +145,7 @@ export default function ExcelUploadDrawer({ isOpen, onClose, employeeId }: Excel
               <h3 className="text-base font-bold text-slate-900">Excel / CSV dosyası seçin</h3>
             </div>
             <p className="mb-4 text-sm leading-6 text-slate-600">
-              Aras ERP gönderi şablonunu yükleyin. Dosyadaki ilk sayfa okunur ve satır sayısı kontrol edilir.
+              ERP gönderi şablonunu yükleyin. Dosyadaki ilk sayfa okunur ve satır sayısı kontrol edilir.
             </p>
             {!fileData ? (
               <label className="relative flex min-h-40 cursor-pointer flex-col items-center justify-center rounded-[5px] border-2 border-dashed border-emerald-300 bg-emerald-50/60 p-5 text-center transition hover:border-emerald-600 hover:bg-emerald-50">

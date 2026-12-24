@@ -1,124 +1,130 @@
-import type React from "react";
-import {
-  AlertCircle,
-  Barcode,
-  ChevronDown,
-  Loader2,
-  RotateCcw,
-  ScanLine,
-  Search,
-} from "lucide-react";
-import { BTN, BTN_OUTLINE, CARD, INPUT, LABEL } from "./helpers";
+"use client";
+
+import type { RefObject } from "react";
+import { Camera, Check, ChevronDown, Loader2, ScanBarcode, Search, X } from "lucide-react";
+import { TOUCH } from "./helpers";
 import type { Profile } from "./types";
 
 type ShipmentLookupCardProps = {
   files: Profile[];
   selectedFileId: string;
-  setSelectedFileId: (value: string) => void;
-  clearForm: () => void;
-  inputRef: React.RefObject<HTMLInputElement | null>;
+  onSelectFile: (id: string) => void;
+  onClear: () => void;
+  onOpenCamera: () => void;
+  inputRef: RefObject<HTMLInputElement | null>;
   deliveryNo: string;
   setDeliveryNo: (value: string) => void;
   loading: boolean;
-  lookup: () => Promise<void>;
+  lookup: () => void;
+  /** 1: sorgula, 2: kargo paneline kopyala, 3: üretilen barkodu kaydet */
+  step: 1 | 2 | 3;
 };
+
+const STEPS = ["Gönderiyi sorgula", "Bilgileri kopyala", "Barkodu kaydet"];
 
 export default function ShipmentLookupCard({
   files,
   selectedFileId,
-  setSelectedFileId,
-  clearForm,
+  onSelectFile,
+  onClear,
+  onOpenCamera,
   inputRef,
   deliveryNo,
   setDeliveryNo,
   loading,
   lookup,
+  step,
 }: ShipmentLookupCardProps) {
   return (
-    <div className={CARD}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-100 px-3 py-3 sm:px-4">
-        <h2 className="flex items-center gap-2 text-base font-bold">
-          <ScanLine className="h-4 w-4 text-rose-600" /> 01 · Gönderi
-          Sorgulama
-        </h2>
-        <span className="text-[11px] text-slate-500">
-          Barkod / Delivery Number
-        </span>
-      </div>
-      <div className="space-y-3 p-3 sm:p-4">
-        <label className={LABEL} htmlFor="aras-file-select">
-          Aktif dosya profili
-        </label>
-        <div className="relative min-w-0">
-          <select
-            id="aras-file-select"
-            className={`${INPUT} appearance-none pr-9`}
-            value={selectedFileId}
-            onChange={(e) => {
-              setSelectedFileId(e.target.value);
-              clearForm();
+    <section aria-label="Gönderi sorgulama" className="rounded-lg bg-slate-900 p-3 text-white shadow-md sm:p-4 md:sticky md:top-[104px] md:z-20 md:before:absolute md:before:inset-x-0 md:before:-top-3 md:before:h-3 md:before:bg-slate-50">
+      <form
+        className="flex flex-col gap-2 md:flex-row"
+        onSubmit={(event) => {
+          event.preventDefault();
+          lookup();
+        }}
+      >
+        <div className="relative min-w-0 flex-1">
+          <ScanBarcode className="pointer-events-none absolute left-3.5 top-1/2 h-6 w-6 -translate-y-1/2 text-slate-400" />
+          <input
+            ref={inputRef}
+            value={deliveryNo}
+            onChange={(event) => setDeliveryNo(event.target.value)}
+            onFocus={(event) => event.target.select()}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") onClear();
             }}
+            placeholder="Delivery Number okutun"
+            aria-label="Delivery Number"
+            inputMode="numeric"
+            enterKeyHint="search"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            className="h-14 w-full rounded-md border-2 border-transparent bg-white pl-12 pr-12 text-lg font-bold tabular-nums tracking-wide text-slate-900 outline-none placeholder:text-base placeholder:font-medium placeholder:tracking-normal placeholder:text-slate-400 focus:border-primary"
+          />
+          {deliveryNo && (
+            <button
+              type="button"
+              onClick={onClear}
+              aria-label="Sorguyu temizle"
+              title="Temizle (Esc)"
+              className="absolute right-1.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:scale-100!"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          )}
+        </div>
+        <div className="flex gap-2">
+          <button
+            type="submit"
+            disabled={loading || !deliveryNo.trim()}
+            className="inline-flex h-14 flex-1 items-center justify-center gap-2 rounded-md bg-primary px-6 text-base font-bold text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed! disabled:bg-slate-700 disabled:text-slate-300 md:min-w-[140px]"
           >
-            <option value="">
-              TÜM VERİTABANINDA ÇALIŞ · Otomatik profil tespiti
-            </option>
+            {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Search className="h-5 w-5" />} Sorgula
+          </button>
+          <button
+            type="button"
+            onClick={onOpenCamera}
+            aria-label="Barkodu kamerayla okut"
+            title="Kamerayla okut"
+            className="inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-md border border-slate-600 text-slate-200 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            <Camera className="h-5 w-5" />
+          </button>
+        </div>
+      </form>
+
+      <div className="mt-3 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="relative min-w-0 md:w-[340px]">
+          <select
+            aria-label="Aktif dosya profili"
+            value={selectedFileId}
+            onChange={(event) => onSelectFile(event.target.value)}
+            className={`${TOUCH} h-11 w-full appearance-none truncate rounded-md border border-slate-600 bg-slate-800 pl-3 pr-9 text-base text-white outline-none focus:border-white md:text-sm`}
+          >
+            <option value="">Tüm profillerde ara (otomatik tespit)</option>
             {files.map((file) => (
-              <option value={file.id} key={file.id}>
-                {file.filename}
-              </option>
+              <option value={file.id} key={file.id}>{file.filename}</option>
             ))}
           </select>
-          <ChevronDown className="pointer-events-none absolute right-3 top-3.5 h-4 w-4 text-slate-400" />
+          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <div className="relative min-w-0 flex-1">
-            <Barcode className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-slate-400" />
-            <input
-              ref={inputRef}
-              value={deliveryNo}
-              onChange={(e) => setDeliveryNo(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !loading) {
-                  e.preventDefault();
-                  void lookup();
-                }
-              }}
-              placeholder="Delivery Number okutun..."
-              inputMode="numeric"
-              autoComplete="off"
-              className={`${INPUT} pl-10`}
-              aria-label="Delivery Number"
-            />
-          </div>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => void lookup()}
-            className={`${BTN} w-full border-rose-700 bg-rose-600 text-white hover:bg-rose-700 sm:w-auto sm:min-w-[145px]`}
-          >
-            {loading ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Search className="h-4 w-4" />
-            )}{" "}
-            Sorgula
-          </button>
-          <button
-            type="button"
-            onClick={clearForm}
-            aria-label="Sorguyu temizle"
-            className={`${BTN_OUTLINE} w-full sm:w-auto`}
-          >
-            <RotateCcw className="h-4 w-4" />
-            <span className="sm:hidden">Temizle</span>
-          </button>
-        </div>
-        <div className="flex items-start gap-2 text-xs leading-relaxed text-slate-500">
-          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Global
-          modda ilk eşleşmede dosya profili otomatik seçilir; başka profilde
-          aramak için global moda dönün.
-        </div>
+        <ol className="flex gap-4 text-[13px] leading-5 lg:gap-6">
+          {STEPS.map((label, index) => {
+            const done = index + 1 < step;
+            const current = index + 1 === step;
+            return (
+              <li key={label} aria-current={current ? "step" : undefined} className={`flex min-w-0 items-center gap-2 ${current ? "font-bold text-white" : "text-slate-400"}`}>
+                <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${done ? "bg-emerald-600 text-white" : current ? "bg-white text-slate-900" : "border border-slate-600"}`}>
+                  {done ? <Check className="h-3 w-3" /> : index + 1}
+                </span>
+                <span className={current ? "" : "max-lg:sr-only"}>{label}</span>
+              </li>
+            );
+          })}
+        </ol>
       </div>
-    </div>
+    </section>
   );
 }
