@@ -1,0 +1,72 @@
+/*
+ * Yılbaşı teması. Sınıflar yalnızca tema açıkken basılır (lib/season.ts).
+ * Tailwind katmanlı olduğundan buradaki katmansız kurallar ek önem gerektirmez.
+ * bordo #4a0a14 · kadife #7a1222 · çam #1f5c3c · pirinç #f0c869 · krem #fff3e4
+ */
+
+/* Navbar üst katı */
+.ny-topbar, .ny-topbar .bg-\[\#0b1120\] { background-color: #4a0a14; }
+.ny-topbar { border-bottom-color: #6d1828; }
+.ny-topbar > div > div > button:first-child { background-color: #b0182f; }
+.ny-topbar .bg-slate-800\/50 { background-color: rgb(255 243 228 / .1); border-color: rgb(255 243 228 / .2); }
+.ny-topbar input::placeholder, .ny-topbar .text-slate-400:not(.bg-white *), .ny-topbar .text-slate-500:not(.bg-white *) { color: #ecc2ba; }
+.ny-topbar .text-\[\#dc3545\]:not(.bg-white *) { color: #f0c869; }
+.ny-topbar .bg-slate-700 { background-color: #1f5c3c; }
+.ny-topbar .w-px.bg-slate-700 { background-color: #7d2a39; }
+.ny-topbar .hover\:bg-slate-800\/80:hover, .ny-topbar .hover\:bg-slate-800\/50:hover { background-color: rgb(255 243 228 / .12); }
+
+/* Footer */
+.ny-footer { background-color: #4a0a14; border-top-color: #6d1828; }
+.ny-footer .bg-\[\#0a101d\] { background-color: #38060e; }
+.ny-footer .border-slate-800\/80 { border-color: #6d1828; }
+.ny-footer .bg-\[\#0f172b\], .ny-footer .bg-slate-800, .ny-footer .bg-slate-800\/50 { background-color: rgb(255 243 228 / .09); border-color: rgb(255 243 228 / .16); }
+.ny-footer .bg-slate-700 { background-color: #7d2a39; }
+.ny-footer .text-slate-400, .ny-footer .text-slate-500 { color: #e6bcb4; }
+.ny-footer .text-\[\#dc3545\] { color: #f0c869; }
+.ny-footer .logistock-logo.text-\[\#dc3545\] { color: #fff3e4; }
+
+/* Giriş ekranı */
+.ny-login { background-color: #4a0a14; }
+
+/* Anasayfa */
+.ny-hero { background: radial-gradient(ellipse 52% 62% at 69% 48%, #a32036 0%, #7a1222 48%, #570c18 100%); }
+@media (max-width: 1023px) {
+  .ny-hero { background: radial-gradient(ellipse 90% 46% at 50% 64%, #a32036 0%, #7a1222 52%, #570c18 100%); }
+}
+
+/* Navbar'da şapka üst barın altında kalmasın diye logo biraz iner */
+.ny-topbar + nav .ny-logo { top: 5px; }
+
+/* Logodaki şapka: önce konar, sonra ponponu sallanır */
+.ny-logo { position: relative; display: inline-block; line-height: 1; }
+.ny-hat {
+  position: absolute; left: -.5em; top: -.4em; width: 1.14em; height: auto;
+  overflow: visible; pointer-events: none;
+  transform: rotate(-14deg); transform-origin: 50% 90%;
+  animation: ny-hat-land .9s cubic-bezier(.3, 1.35, .5, 1) .25s both;
+}
+.ny-hat-tip { transform-box: view-box; transform-origin: 26px 34px; animation: ny-hat-sway 3.6s ease-in-out infinite; }
+@keyframes ny-hat-land {
+  from { opacity: 0; transform: translate(-.3em, -1.1em) rotate(-70deg); }
+  to { opacity: 1; transform: rotate(-14deg); }
+}
+@keyframes ny-hat-sway {
+  0%, 100% { transform: rotate(-5deg) skewX(3deg); }
+  50% { transform: rotate(6deg) skewX(-5deg); }
+}
+
+/* Işıklar: yalnızca opacity, ekran kartında çalışır */
+.ny-twinkle { animation: ny-twinkle 3.4s ease-in-out infinite; will-change: opacity; }
+.ny-twinkle-1 { animation-delay: -1.7s; }
+.ny-twinkle-2 { animation-duration: 4.6s; animation-delay: -2.6s; }
+@keyframes ny-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .15; } }
+
+/* Kar rüzgârı estiğinde ağaç da hafifçe eğilir (Snowfall html[data-wind] yazar) */
+.ny-tree { transform-origin: 50% 88%; transition: transform 2.2s ease-in-out; }
+html[data-wind="right"] .ny-tree { transform: skewX(-1.3deg); }
+html[data-wind="left"] .ny-tree { transform: skewX(1.3deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ny-hat, .ny-hat-tip, .ny-twinkle { animation: none; }
+  .ny-tree { transition: none; }
+}

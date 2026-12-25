@@ -31,6 +31,8 @@ import { InventoryPanel } from "./_components/control-tower/InventoryPanel";
 import { TransferPerformancePanel } from "./_components/control-tower/TransferPerformancePanel";
 import type { ControlTowerMetrics } from "@/lib/dashboard/control-tower";
 import { useWms } from "@/components/providers/WmsSessionProvider";
+import { useNewYearTheme } from "@/components/season/SeasonProvider";
+import { NewYearHero } from "./_components/NewYearHero";
 
 interface DashboardData {
   kpis: {
@@ -55,6 +57,8 @@ interface DashboardData {
 export default function ManagementDashboard() {
   const { userProfile, isLoading: isAuthLoading } = useAuth();
   const { branchName } = useWms();
+  // Yılbaşı temasında yalnızca Transfer Merkezi ve kargo paneli görünür.
+  const newYear = useNewYearTheme();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -171,9 +175,18 @@ export default function ManagementDashboard() {
     <div className="min-h-screen flex flex-col bg-[#f4f6f9] font-['Quicksand'] text-slate-800 selection:bg-[#dc3545] selection:text-white overflow-x-hidden">
       <Navbar />
 
+      {newYear && (
+        <NewYearHero
+          scopeLabel={scopeLabel}
+          updatedAt={lastUpdatedAt && trTime(lastUpdatedAt, { hour: "2-digit", minute: "2-digit" })}
+          isRefreshing={isRefreshing}
+          onRefresh={() => void fetchData(true)}
+        />
+      )}
+
       <main className="flex-1 w-full max-w-[1480px] mx-auto px-4 md:px-6 lg:px-8 py-5 flex flex-col gap-4 pb-16">
         {/* Kontrol merkezi başlığı: kapsam, tarih, veri tazeliği ve yenileme */}
-        <header className="flex flex-col gap-3 rounded-md border border-slate-800 border-l-4 border-l-[#dc3545] bg-[#0f172a] px-4 py-3.5 text-white shadow-sm sm:px-5 lg:flex-row lg:items-center lg:justify-between">
+        {!newYear && <header className="flex flex-col gap-3 rounded-md border border-slate-800 border-l-4 border-l-[#dc3545] bg-[#0f172a] px-4 py-3.5 text-white shadow-sm sm:px-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
             <nav aria-label="Konum" className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
               <span>LogiStock WMS</span>
@@ -214,7 +227,7 @@ export default function ManagementDashboard() {
               <RefreshCw size={13} className={isRefreshing ? "animate-spin" : ""} /> {isRefreshing ? "Güncelleniyor" : "Yenile"}
             </button>
           </div>
-        </header>
+        </header>}
 
         {refreshError && (
           <div role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-800">
@@ -222,7 +235,7 @@ export default function ManagementDashboard() {
           </div>
         )}
 
-        {ct && (
+        {!newYear && ct && (
           <>
             <KpiStrip m={ct} activeEmployees={data?.kpis.employees ?? 0} />
 
@@ -238,7 +251,7 @@ export default function ManagementDashboard() {
           </>
         )}
 
-        <div className="grid w-full grid-cols-1 items-start gap-4 lg:grid-cols-12">
+        <div id="operasyon" className="grid w-full scroll-mt-32 grid-cols-1 items-start gap-4 lg:grid-cols-12">
           <TransferCenterSection
             recentTransfers={data?.recentTransfers || []}
             getStatusStyle={getStatusStyle}
@@ -250,10 +263,10 @@ export default function ManagementDashboard() {
           />
         </div>
 
-        <div className="grid w-full grid-cols-1 items-start gap-4 lg:grid-cols-12">
+        {!newYear && <div className="grid w-full grid-cols-1 items-start gap-4 lg:grid-cols-12">
           <WarehouseLogsSection recentPutawayLogs={data?.recentPutawayLogs || []} />
           <MissingPartsSummarySection summary={data?.missingPartsSummary} />
-        </div>
+        </div>}
       </main>
       <Footer />
     </div>

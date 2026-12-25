@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
+import "@/components/season/new-year.css";
 import { Toaster } from "react-hot-toast";
 import { AuthProvider } from "@/components/providers/AuthProvider";
 
@@ -9,6 +10,8 @@ import { createClient } from "@/lib/supabase/server";
 import { WmsSessionProvider } from "@/components/providers/WmsSessionProvider";
 import { OrderNotificationProvider } from "@/components/providers/OrderNotificationProvider";
 import { NoticeCenterProvider } from "@/components/providers/NoticeCenterProvider";
+import { SeasonProvider } from "@/components/season/SeasonProvider";
+import { isNewYearTheme } from "@/lib/season";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -87,7 +90,7 @@ export default async function RootLayout({
             <NoticeCenterProvider>
               <OrderNotificationProvider>
                 <Toaster position="top-right" />
-                {children}
+                <SeasonProvider initialActive={isNewYearTheme()}>{children}</SeasonProvider>
               </OrderNotificationProvider>
             </NoticeCenterProvider>
           </WmsSessionProvider>
