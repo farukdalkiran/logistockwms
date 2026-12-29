@@ -226,9 +226,11 @@ export function writeMonthlyAttendanceExcel(
       }
       if (row === 5) cell.s = headerStyle;
       if (row > 5 && row <= tableEndRow) {
-        cell.s = cell.v === "Eksik Gün" || cell.v === "Giriş/Çıkış Bulunamadı"
-          ? missingStyle
-          : cellStyle;
+        const rowStatus = ws[`F${row}`]?.v;
+        const isMissingRow =
+          rowStatus === "Eksik Gün" ||
+          rowStatus === "Giriş/Çıkış Bulunamadı";
+        cell.s = isMissingRow ? missingStyle : cellStyle;
       }
       if (row >= sheetData.length - 4 && col === "A") cell.s = boldStyle;
     }
