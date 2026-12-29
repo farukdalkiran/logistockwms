@@ -36,6 +36,7 @@ export default function HRReportsPage() {
   const [monthlyEmployees, setMonthlyEmployees] = useState<any[]>([]);
   const [dailyData, setDailyData] = useState<any[]>([]);
   const [rawRecordsForExcel, setRawRecordsForExcel] = useState<any[]>([]);
+  const [fullHolidayDatesForExcel, setFullHolidayDatesForExcel] = useState<string[]>([]);
   const [isFetching, setIsFetching] = useState(false);
 
   // KPI (Puantaj Kartları) State'i
@@ -99,13 +100,14 @@ export default function HRReportsPage() {
     setMonthlyEmployees([]);
     setDailyData([]);
     setRawRecordsForExcel([]);
+    setFullHolidayDatesForExcel([]);
     setSelectedEmpFilter("ALL"); // Sorgu atılınca filtreyi sıfırla
     setKpi({ totalHours: 0, totalLeaves: 0, employeeCount: 0 });
 
     try {
       let query = supabase.from("attendance").select(`
         *, 
-        employees!attendance_employee_id_fkey ( id, full_name, position_title )
+        employees!attendance_employee_id_fkey ( id, full_name, position_title, employment_date )
       `);
 
       if (!isGlobal && profile.branch_id) {
@@ -132,6 +134,18 @@ export default function HRReportsPage() {
         }
 
         setRawRecordsForExcel(records);
+
+        const { data: holidays, error: holidayError } = await supabase
+          .from("wms_public_holidays")
+          .select("holiday_date")
+          .eq("period", "FULL")
+          .gte("holiday_date", `${selectedYear}-${String(selectedMonth + 1).padStart(2, "0")}-01`)
+          .lt(
+            "holiday_date",
+            new Date(Date.UTC(selectedYear, selectedMonth + 1, 1)).toISOString().slice(0, 10),
+          );
+        if (holidayError) throw holidayError;
+        setFullHolidayDatesForExcel((holidays || []).map((holiday) => holiday.holiday_date));
 
         const empMap: { [key: string]: any } = {};
         let tHours = 0;
@@ -219,6 +233,7 @@ export default function HRReportsPage() {
         rawRecordsForExcel,
         selectedMonth,
         selectedYear,
+        fullHolidayDatesForExcel,
       );
       toast.success("Excel formu başarıyla indirildi.");
     } catch (err: any) {
