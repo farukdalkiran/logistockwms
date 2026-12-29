@@ -133,8 +133,6 @@ export default function HRReportsPage() {
           return;
         }
 
-        setRawRecordsForExcel(records);
-
         const { data: holidays, error: holidayError } = await supabase
           .from("wms_public_holidays")
           .select("holiday_date")
@@ -146,6 +144,7 @@ export default function HRReportsPage() {
           );
         if (holidayError) throw holidayError;
         setFullHolidayDatesForExcel((holidays || []).map((holiday) => holiday.holiday_date));
+        setRawRecordsForExcel(records);
 
         const empMap: { [key: string]: any } = {};
         let tHours = 0;
