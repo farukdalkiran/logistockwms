@@ -194,6 +194,7 @@ export function writeMonthlyAttendanceExcel(
       });
     }
 
+    const tableEndRow = sheetData.length;
     sheetData.push([]);
     sheetData.push(["AYLIK TOPLAM İSTATİSTİKLER"]);
     sheetData.push(["Toplam Net Çalışma (Saat):", totalWorkHours.toFixed(2)]);
@@ -224,7 +225,7 @@ export function writeMonthlyAttendanceExcel(
         if (col === "A" || col === "C") cell.s = boldStyle;
       }
       if (row === 5) cell.s = headerStyle;
-      if (row > 5 && row <= 5 + (lastDay * 1)) {
+      if (row > 5 && row <= tableEndRow) {
         cell.s = cell.v === "Eksik Gün" || cell.v === "Giriş/Çıkış Bulunamadı"
           ? missingStyle
           : cellStyle;
