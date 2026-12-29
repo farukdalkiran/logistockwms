@@ -7,10 +7,7 @@ import {
   ArrowUpRight, Target, LayoutDashboard, Settings, ShoppingCart
 } from 'lucide-react';
 import { Logo } from "@/components/ui/Logo";
-import { useNewYearTheme } from "@/components/season/SeasonProvider";
-
 export const Footer = () => {
-  const newYear = useNewYearTheme();
   const [time, setTime] = useState<string>('');
   const [isOnline, setIsOnline] = useState<boolean>(true);
   const [appVersion, setAppVersion] = useState<string>('v1.0.0');
@@ -43,7 +40,7 @@ export const Footer = () => {
   }, []);
 
   return (
-    <footer className={`bg-[#0f172b] border-t border-slate-800 mt-auto w-full flex-shrink-0 relative z-1 select-none ${newYear ? "ny-footer" : ""}`}>
+    <footer className="bg-[#0f172b] border-t border-slate-800 mt-auto w-full flex-shrink-0 relative z-1 select-none">
       
       {/* Üst Kısım: Sistem Özeti ve Menüler */}
       <div className="container mx-auto 2xl:max-w-[1400px] px-4 sm:px-6 py-8 lg:py-10">
@@ -56,7 +53,7 @@ export const Footer = () => {
               href="/"
               className="flex-shrink-0 flex items-center cursor-pointer gap-2"
             >
-              <Logo variant="primary" className="text-3xl" festive={newYear} />
+              <Logo variant="primary" className="text-3xl" />
               <span className="text-[#fff] font-black text-[15px] tracking-tight uppercase opacity-90 self-end mb-[2px]">
                 WMS
               </span>

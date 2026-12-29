@@ -1,15 +1,11 @@
 import { clsx } from "clsx";
-import { SantaHat } from "@/components/season/SantaHat";
 
 export const Logo = ({ 
   variant = "primary", 
-  className,
-  festive = false
+  className 
 }: { 
   variant?: "primary" | "secondary" | "white" | "black" | "dark", 
-  className?: string,
-  /** Yılbaşı şapkası. Personel kartı gibi çıktı alınan yerlerde kullanılmaz. */
-  festive?: boolean
+  className?: string 
 }) => {
   
   // Variant'ları Tailwind class'larına haritalandırıyoruz (Mapping)
@@ -22,9 +18,8 @@ export const Logo = ({
   };
 
   return (
-    <span className={clsx("logistock-logo font-black tracking-tight", variantStyles[variant], festive && "ny-logo", className)}>
+    <span className={clsx("logistock-logo font-black tracking-tight", variantStyles[variant], className)}>
       LogiStock
-      {festive && <SantaHat />}
     </span>
   );
 };

@@ -6,8 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { Logo } from "@/components/ui/Logo";
-import { NavGarland } from "@/components/season/NavGarland";
-import { useNewYearTheme } from "@/components/season/SeasonProvider";
 import * as Icons from "lucide-react";
 import {
   LogOut,
@@ -59,7 +57,6 @@ interface SystemModule {
 export const Navbar = () => {
   const { userProfile, isLoading } = useAuth();
   const { isDeveloper, ticketCount, unreadCount, openSupport, openAnnouncements } = useNoticeCenter();
-  const newYear = useNewYearTheme();
   const pathname = usePathname();
   const router = useRouter();
 
@@ -195,7 +192,7 @@ export const Navbar = () => {
     <div className="sticky top-0 z-50 flex flex-col w-full shadow-md font-['Quicksand'] select-none">
       
       {/* ==================== 1. KAT: ERP TOP BAR (Karanlık Tema) ==================== */}
-      <div className={`bg-[#0b1120] text-slate-300 h-[46px] border-b border-slate-800/80 relative z-50 ${newYear ? "ny-topbar" : ""}`}>
+      <div className="bg-[#0b1120] text-slate-300 h-[46px] border-b border-slate-800/80 relative z-50">
         <div className="w-full px-4 md:px-6 h-full flex items-center justify-between">
           
           {/* SOL: Terminal ve Modül Arama */}
@@ -339,7 +336,7 @@ export const Navbar = () => {
           
           <div className="flex items-center h-full w-full min-w-0">
             <Link href="/" className="flex-shrink-0 flex items-center gap-2 cursor-pointer mr-6 hover:opacity-90 transition-colors">
-              <Logo variant="primary" className="text-2xl" festive={newYear} />
+              <Logo variant="primary" className="text-2xl" />
               <span className="text-slate-900 font-black text-sm tracking-tighter uppercase hidden sm:block">WMS</span>
             </Link>
 
@@ -418,8 +415,6 @@ export const Navbar = () => {
         </div>
       </nav>
 
-      {newYear && <NavGarland />}
-
       {/* ==================== MOBİL & TABLET MENÜ ÇEKMECESİ ==================== */}
       <div 
         className={`fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-sm lg:hidden transition-opacity duration-300 ${isMobileMenuOpen ? "opacity-100 visible" : "opacity-0 invisible"}`}
@@ -431,7 +426,7 @@ export const Navbar = () => {
         >
           <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-slate-50/80">
             <div className="flex items-center gap-2">
-              <Logo variant="primary" className="text-xl" festive={newYear} />
+              <Logo variant="primary" className="text-xl" />
               <span className="font-black text-sm uppercase tracking-tighter text-slate-900">MENÜ</span>
             </div>
             <button onClick={() => setIsMobileMenuOpen(false)} className="p-2 text-slate-400 hover:text-[#dc3545] hover:bg-red-50 rounded-lg transition-colors">

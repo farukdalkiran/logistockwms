@@ -5,13 +5,11 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/Button';
 import { Logo } from '@/components/ui/Logo';
-import { useNewYearTheme } from '@/components/season/SeasonProvider';
 import SessionAlert from './_components/SessionAlert'
 import { Lock, Mail, AlertCircle, KeyRound, ArrowLeft, ArrowRight, ShieldCheck, CheckCircle2, Globe, ShieldAlert, Smartphone } from 'lucide-react';
 
 export default function LoginPage() {
   const router = useRouter();
-  const newYear = useNewYearTheme();
 
   // Görünüm State'leri: 'login' | 'forgot'
   const [currentView, setCurrentView] = useState<'login' | 'forgot'>('login');
@@ -97,7 +95,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className={`min-h-screen flex items-center justify-center bg-slate-900 p-4 font-['Quicksand'] relative overflow-hidden ${newYear ? "ny-login" : ""}`}>
+    <div className="min-h-screen flex items-center justify-center bg-slate-900 p-4 font-['Quicksand'] relative overflow-hidden">
 
       {/* Endüstriyel Arka Plan Deseni */}
       <div className="absolute inset-0 opacity-10 bg-[repeating-linear-gradient(45deg,#fff,#fff_1px,transparent_1px,transparent_20px)] pointer-events-none"></div>
@@ -113,7 +111,7 @@ export default function LoginPage() {
         <div className="p-8 md:p-10">
           <div className="text-center mb-8">
             <div className="flex justify-center items-baseline mb-2 gap-2">
-              <Logo variant="primary" className="text-4xl" festive={newYear} />
+              <Logo variant="primary" className="text-4xl" />
               <span className="text-[#0f172b] font-black text-[15px] tracking-tight uppercase opacity-90 self-end mb-[2px]">
                 WMS
               </span>
