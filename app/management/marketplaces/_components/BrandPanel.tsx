@@ -1,5 +1,5 @@
 import Image from "next/image";
-import type { Marketplace } from "@/lib/marketplaces/types";
+import type { Marketplace, StoreView } from "@/lib/marketplaces/types";
 
 /** Pazaryerlerinin kendi renkleri; yazı rengi okunurluğa göre seçildi. */
 export const BRAND: Record<Marketplace, { bg: string; text: string }> = {
@@ -41,5 +41,25 @@ export function Studs({ count, className }: { count: number; className: string }
     <span aria-hidden className="flex h-2 gap-2 px-4">
       {Array.from({ length: count }, (_, index) => <span key={index} className={`h-2 w-5 rounded-t-[3px] ${className}`} />)}
     </span>
+  );
+}
+
+/** Mağazanın bekleyen kayıtları; her çıkıntı bir kayıttır. Basınca liste o mağazaya süzülür. */
+export function StoreBrick({ store, count, detail, selected, onSelect }: {
+  store: StoreView; count: number; detail: string; selected: boolean; onSelect: () => void;
+}) {
+  const brand = store.isActive ? BRAND[store.marketplace] : { bg: "bg-slate-200", text: "text-slate-700" };
+  return (
+    <button type="button" aria-pressed={selected} onClick={onSelect}
+      className={`flex flex-col justify-end rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0f172a] ${selected ? "ring-[3px] ring-[#0f172a] ring-offset-[3px]" : ""}`}>
+      <Studs count={Math.min(count, 6)} className={brand.bg} />
+      <span className={`flex w-full items-center gap-4 rounded-md px-4 py-3 ${brand.bg} ${brand.text}`}>
+        <span className="text-3xl font-bold leading-none tabular-nums">{count}</span>
+        <span className="min-w-0 text-sm font-bold leading-5">
+          <span className="block truncate">{store.name}</span>
+          <span className="block text-xs font-semibold">{store.isActive ? detail : "Mağaza kapalı"}</span>
+        </span>
+      </span>
+    </button>
   );
 }

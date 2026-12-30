@@ -7,13 +7,16 @@ import {
 } from "./clients.ts";
 import { cargoName } from "./board.ts";
 import { labelHtml } from "./label.ts";
+import { allowedAction, decidable } from "./decision.ts";
+import { fetchReturns, sendReturnAction } from "./returns.ts";
 import {
   MARKETPLACES, type Approval, type Board, type BoardOrder, type Credentials, type LabelFormat, type Marketplace,
-  type OrderLine, type OrderStatus, type PrintableLabel, type PrintedLabel, type StoreSummary, type StoreView, type WaitingOrder,
+  type OrderLine, type OrderStatus, type ReturnAction, type ReturnBoard, type SyncedReturn, type PrintableLabel, type PrintedLabel, type StoreSummary, type StoreView, type WaitingOrder,
 } from "./types.ts";
 
 export const ORDERS_PATH = "/management/marketplaces";
 export const STORES_PATH = "/management/marketplaces/stores";
+export const RETURNS_PATH = "/management/marketplaces/returns";
 /** Kaç ekran açık olursa olsun bir mağaza dakikada en fazla bir kez sorgulanır. */
 const SYNC_INTERVAL_MS = 60_000;
 const BOARD_LIMIT = 1000;
@@ -218,7 +221,7 @@ type Product = { barcode: string | null; sku: string | null; alt_barcodes: strin
 const normalizeCode = (value: unknown) => (typeof value === "string" ? value : "").trim().toUpperCase();
 
 /** Barkod, alternatif barkod ve SKU ile ürün kartını bulur. */
-async function readProducts(db: Db, lines: OrderLine[]) {
+async function readProducts(db: Db, lines: Pick<OrderLine, "barcode" | "stockCode">[]) {
   const codes = [...new Set(lines.flatMap(line => [normalizeCode(line.barcode), normalizeCode(line.stockCode)]))]
     .filter(code => /^[A-Z0-9._/-]{1,80}$/.test(code));
   const found = new Map<string, Product>();
@@ -236,7 +239,7 @@ async function readProducts(db: Db, lines: OrderLine[]) {
       }
     }
   }
-  return (line: OrderLine) => found.get(normalizeCode(line.barcode)) ?? found.get(normalizeCode(line.stockCode));
+  return (line: Pick<OrderLine, "barcode" | "stockCode">) => found.get(normalizeCode(line.barcode)) ?? found.get(normalizeCode(line.stockCode));
 }
 
 async function readBoard(db: Db): Promise<Board> {
@@ -262,6 +265,112 @@ async function readBoard(db: Db): Promise<Board> {
       }),
     })),
   };
+}
+
+// ---------------------------------------------------------------- İade talepleri
+
+/** Onay para iadesidir: sayfa sonradan bir role açılsa bile yalnızca Developer ve kişisel yetkisi olan karar verir. */
+async function canDecideReturns(actor: Actor) {
+  if (actor.isDeveloper) return true;
+  const { data, error } = await actor.db.from("user_module_grants")
+    .select("module_id").eq("user_id", actor.userId).eq("module_id", "marketplace_returns").maybeSingle();
+  return !error && Boolean(data);
+}
+
+export async function listReturnStores(): Promise<{ stores: StoreView[]; canDecide: boolean }> {
+  const actor = await requirePageActor(RETURNS_PATH);
+  const [stores, canDecide] = await Promise.all([readStores(actor.db), canDecideReturns(actor)]);
+  return { stores: stores.map(toStoreView), canDecide };
+}
+
+/** Aynı sunucuda art arda açılan ekranlar pazaryerini yormaz. */
+const returnCache = new Map<string, { at: number; returns: SyncedReturn[] }>();
+
+export async function readReturns(): Promise<ReturnBoard> {
+  const actor = await requirePageActor(RETURNS_PATH);
+  const { db } = actor;
+  const now = Date.now();
+  const failures: ReturnBoard["failures"] = [];
+  const found = (await Promise.all((await readStores(db)).filter(store => store.is_active).map(async store => {
+    try {
+      const cached = returnCache.get(store.id);
+      const returns = cached && now - cached.at < SYNC_INTERVAL_MS / 2
+        ? cached.returns : await fetchReturns(store.marketplace, await readCredentials(db, store.id));
+      if (returns !== cached?.returns) returnCache.set(store.id, { at: now, returns });
+      return returns.map(item => ({ ...item, storeId: store.id }));
+    } catch (error) {
+      if (!(error instanceof MarketplaceError)) console.error("[MARKETPLACE_RETURNS]", error instanceof Error ? error.name : "unknown");
+      failures.push({ storeId: store.id, error: error instanceof MarketplaceError ? error.message : "İadeler okunamadı." });
+      return [];
+    }
+  }))).flat();
+
+  // n11 iadede barkod vermez; kayıtlı siparişteki aynı üründen tamamlanır.
+  const missing = [...new Set(found.filter(item => item.lines.some(line => !line.barcode && !line.stockCode)).map(item => item.orderNumber))];
+  const saved = new Map<string, OrderLine[]>();
+  for (let from = 0; from < missing.length; from += 100) {
+    const { data } = await db.from("marketplace_orders").select("store_id,order_number,lines").in("order_number", missing.slice(from, from + 100));
+    for (const row of (data ?? []) as Pick<OrderRow, "store_id" | "order_number" | "lines">[]) {
+      const key = `${row.store_id}/${row.order_number}`;
+      saved.set(key, [...(saved.get(key) ?? []), ...row.lines]);
+    }
+  }
+  const returns = found.map(item => ({
+    ...item, cargoProvider: cargoName(item.cargoProvider),
+    lines: item.lines.map(line => {
+      if (line.barcode || line.stockCode) return line;
+      const match = saved.get(`${item.storeId}/${item.orderNumber}`)?.find(order => order.name === line.name);
+      return match ? { ...line, barcode: match.barcode, stockCode: match.stockCode } : line;
+    }),
+  }));
+  const findProduct = await readProducts(db, returns.flatMap(item => item.lines));
+  return {
+    returns: returns.map(item => ({
+      ...item, lines: item.lines.map(line => {
+        const product = findProduct(line);
+        return { ...line, imageUrl: product?.image_url ?? line.imageUrl, productName: product?.name ?? null };
+      }),
+    })),
+    failures, readAt: new Date(now).toISOString(),
+  };
+}
+
+/**
+ * Tek bir iadenin kararını pazaryerine iletir. İade göndermeden hemen önce yeniden okunur:
+ * başkası karar vermişse veya onaylanacak adet ekranda görülenden farklıysa istek gitmez.
+ */
+export async function decideReturn(input: { storeId: string; returnId: string; action: string; pieces: number }) {
+  const actor = await requirePageActor(RETURNS_PATH);
+  if (!await canDecideReturns(actor)) throw new MarketplaceError("İade onayı için yetkiniz yok.");
+  const storeId = assertUuid(input.storeId, "Mağaza");
+  const { returnId } = input;
+  const action = (["approve", "receive"] as ReturnAction[]).find(item => item === input.action);
+  if (!action || typeof returnId !== "string" || !/^[\w-]{1,80}$/.test(returnId)) throw new MarketplaceError("Bu işleme izin verilmiyor.");
+  const store = (await readStores(actor.db)).find(item => item.id === storeId && item.is_active);
+  if (!store) throw new MarketplaceError("Mağaza bulunamadı veya kapalı.");
+
+  const credentials = await readCredentials(actor.db, store.id);
+  const item = (await fetchReturns(store.marketplace, credentials)).find(entry => entry.id === returnId);
+  if (!item || allowedAction(store.marketplace, item) !== action) {
+    returnCache.delete(store.id);
+    throw new MarketplaceError("İadenin durumu değişmiş, işlem gönderilmedi. Listeyi yenileyip tekrar bakın.");
+  }
+  if (action === "approve" && decidable(item).reduce((sum, line) => sum + line.quantity, 0) !== input.pieces) {
+    returnCache.delete(store.id);
+    throw new MarketplaceError("İadedeki adet değişmiş, işlem gönderilmedi. Listeyi yenileyip tekrar bakın.");
+  }
+
+  const text = `${MARKETPLACES[store.marketplace].label} ${item.orderNumber} iadesi (${item.id})`;
+  const name = action === "approve" ? "APPROVE" : "RECEIVE";
+  try {
+    await sendReturnAction(store.marketplace, credentials, item, action);
+  } catch (error) {
+    await writeLog(actor, `MARKETPLACE_RETURN_${name}_FAILED`, `${text}: ${error instanceof MarketplaceError ? error.message : "beklenmeyen hata"}`);
+    throw error;
+  } finally {
+    returnCache.delete(store.id);
+  }
+  await writeLog(actor, `MARKETPLACE_RETURN_${name}`, `${text}: ${action === "approve" ? "onay" : "teslim alındı bilgisi"} iletildi.`);
 }
 
 // ---------------------------------------------------------------- Etiket

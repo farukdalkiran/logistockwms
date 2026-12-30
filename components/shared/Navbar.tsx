@@ -101,15 +101,15 @@ export const Navbar = () => {
       if (!userProfile) return;
 
       if (userProfile.role !== "Developer") {
-        const { data } = await supabase
-          .from("roles")
-          .select("permissions")
-          .eq("role_code", userProfile.role)
-          .single();
-
-        if (data && Array.isArray(data.permissions)) {
-          setDbPermissions(data.permissions);
-        }
+        // Rolün yetkilerine kişiye özel verilenler eklenir; kullanıcı yalnızca kendi satırlarını okuyabilir.
+        const [{ data }, { data: grants }] = await Promise.all([
+          supabase.from("roles").select("permissions").eq("role_code", userProfile.role).single(),
+          supabase.from("user_module_grants").select("module_id").eq("user_id", userProfile.id),
+        ]);
+        setDbPermissions([
+          ...(Array.isArray(data?.permissions) ? data.permissions : []),
+          ...(grants ?? []).map((grant: { module_id: string }) => grant.module_id),
+        ]);
       }
 
       // Yıldız (*) seçimi created_at bilgisini de getirecektir

@@ -2,10 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import {
-  approveBeymenOrder, fetchBoynerLabel, fetchChangedOrders, fetchLiveOrder, MarketplaceError, MAX_WINDOW_MS, parseBoynerLabel,
+  approveBeymenOrder, endpoint, fetchBoynerLabel, N11_RETURNS_PATH, send, fetchChangedOrders, fetchLiveOrder, MarketplaceError, MAX_WINDOW_MS, parseBoynerLabel,
   toIsoDate, verifyCredentials,
 } from "../lib/marketplaces/clients.ts";
 import { cargoName, EMPTY_FILTERS, filterOrders, remaining, tabOf } from "../lib/marketplaces/board.ts";
+import { allowedAction } from "../lib/marketplaces/decision.ts";
+import { fetchReturns, returnDate, sendReturnAction } from "../lib/marketplaces/returns.ts";
 import { pickList, pickListHtml, totalPieces } from "../lib/marketplaces/picklist.ts";
 import { barcodeSvg, code128, labelHtml } from "../lib/marketplaces/label.ts";
 
@@ -158,6 +160,134 @@ test("Beymen onayı yalnızca işleme alma adresine gövdesiz gider", async () =
   await assert.rejects(approveBeymenOrder(credentials, "ab", async () => new Response("", { status: 400 })), MarketplaceError);
 });
 
+const soap = (status, items, pageCount = 1) => new Response(`<E><ns3:ClaimReturnListResponse><result><status>success</status></result><claimReturnList>${items.map(([id, own]) =>
+  `<claimReturn><buyerEmail>kisi@example.com</buyerEmail><buyerName>Ayşe Yılmaz</buyerName><buyerPhone>5550001122</buyerPhone><claimReturnId>${id}</claimReturnId><orderNumber>N1</orderNumber><productName>LEGO &amp; Kutu</productName><quantity>2</quantity><requestDate>07/12/2026</requestDate><returnReasonDescription>Kutu açılmadı</returnReasonDescription><returnReasonType>Vazgeçtim</returnReasonType><status>${own}</status></claimReturn>`).join("")}</claimReturnList><pagingData><pageCount>${pageCount}</pageCount></pagingData></ns3:ClaimReturnListResponse></E>`);
+const claims = {
+  beymen: status => ({
+    id: `b${status}`, orderNumber: "BEY-1", customerName: "Ayşe Yılmaz", claimDate: "2026-12-20T11:19:12.0688887+00:00", shipmentProvider: "YRTICI", shipmentTrackingUrl: "javascript:alert(1)",
+    shipmentAddress: address, invoiceAddress: address,
+    shipmentLines: [{ quantity: 1, status, customerReason: { code: "1", description: "Cayma" }, product: { name: "LEGO", barcode: "570", images: ["https://img.example/1.jpg"] } }],
+  }),
+  boyner: (id, name, shipped) => ({
+    id, orderNumber: "B1", customerFullName: "Ayşe Yılmaz", claimDate: "20261220T11:43:54Z", rejectedPackageInfo: { cargoTrackingNumber: null },
+    items: [{ orderLine: [{ id: 5, productName: "LEGO", barcode: "570", merchantSku: "S1", cargoProviderName: "Aras Kargo",
+      cargoTrackingNumber: "T1", cargoTrackingLink: "http://kargo.example/T1", cargoDeliveryDate: shipped, deliveryDate: "2026-12-22T11:21:00" }],
+      claimItems: [{ id: "x", orderLineItemId: 5, claimItemStatus: { name }, customerNote: "Beğenmedim", quantity: 1, reason: { description: "Vazgeçtim" } }] }],
+  }),
+};
+
+test("iade listesi yalnızca okur ve üç pazaryerinde aynı aşamalara ayrılır", async () => {
+  const calls = [];
+  const run = (name, answer) => fetchReturns(name, credentials, async (url, init) => {
+    calls.push([name, init.method, url.pathname, init.body]);
+    return answer(url, init);
+  }, now);
+  const stages = list => list.map(item => [item.id, item.stage]).sort();
+
+  const beymen = await run("beymen", url => new Response(JSON.stringify({ pageCount: 1, items: url.searchParams.get("status") === "ActionNeeded" ? [claims.beymen(1)]
+    : url.searchParams.has("status") ? [] : [0, 1, 2, 3, 4, 9].map(claims.beymen) })));
+  assert.deepEqual(stages(beymen), [["b0", "incoming"], ["b1", "action"], ["b2", "closed"], ["b3", "closed"], ["b4", "review"], ["b9", "review"]]);
+  assert.equal(beymen[0].trackingUrl, null); // Yalnızca web bağlantısı açılır.
+
+  // Belge örneğindeki gibi durum sayı gelirse sorgulanan durum kullanılır.
+  const boyner = await run("boyner", url => {
+    const status = url.searchParams.get("claimItemStatus");
+    return new Response(JSON.stringify({ totalPages: 1, content: { WaitingInAction: [claims.boyner("a", "1", "2026-12-21T09:00:00")], InCargo: [claims.boyner("c", "InCargo")], Accepted: [claims.boyner("d", "3", "2026-12-15T09:00:00")] }[status] ?? [] }));
+  });
+  assert.deepEqual(stages(boyner), [["a", "action"], ["c", "incoming"], ["d", "closed"]]);
+  // Talepten sonra kargolanan iade kargosudur; önceki tarihli gidiş kargosu gösterilmez.
+  const cargo = id => { const item = boyner.find(entry => entry.id === id); return [item.cargoProvider, item.trackingNumber, item.trackingUrl]; };
+  assert.deepEqual(cargo("a"), ["Aras Kargo", "T1", "http://kargo.example/T1"]);
+  assert.deepEqual(cargo("d"), ["", "", null]);
+  assert.equal(boyner[0].deliveredAt, "2026-12-22T08:21:00.000Z");
+
+  const n11 = await run("n11", (_url, init) => {
+    const status = /<searchData><status>(\w+)/.exec(init.body)[1];
+    return soap(status, { APPROVAL_WAITING: [[1, "REQUESTED"]], REQUESTED: [[1, "REQUESTED"], [2, "REQUESTED"]], ALL: [[1, "REQUESTED"], [3, "DENIED"], [4, "PENDED"]] }[status] ?? []);
+  });
+  assert.deepEqual(stages(n11), [["1", "action"], ["2", "incoming"], ["3", "closed"], ["4", "review"]]);
+  assert.equal(n11[0].lines[0].name, "LEGO & Kutu");
+
+  for (const [name, method, path, body] of calls) {
+    assert.deepEqual([method, path], name === "n11" ? ["POST", "/ws/returnService/"]
+      : ["GET", name === "beymen" ? "/claims" : "/sapigw/suppliers/42/v2/claims"]);
+    if (name === "n11") assert.deepEqual([...new Set([...body.matchAll(/<sch:(\w+)/g)].map(match => match[1]))], ["ClaimReturnListRequest"]);
+    else assert.equal(body, undefined);
+  }
+  assert.doesNotMatch(JSON.stringify([beymen, boyner, n11]), /5550001122|kisi@example\.com|Gizli Sokak|11111111110/);
+});
+
+const returnLine = (ref, quantity, stage = "action") => ({ ref, quantity, stage, name: "LEGO", barcode: "", stockCode: "", imageUrl: null, status: "", reason: "", note: "" });
+const returnItem = (id, stage, lines) => ({ id, orderNumber: "1", customer: "", requestedAt: null, stage, cargoProvider: "", trackingNumber: "", trackingUrl: null, deliveredAt: null, lines });
+
+test("onay yalnızca karar bekleyen kalemleri, tek istekle iletir", async () => {
+  const calls = [];
+  const ok = async (url, init) => { calls.push([init.method, url.pathname, init.body]); return new Response("<result><status>success</status></result>", { status: 202 }); };
+  const lines = [returnLine("p1", 1), returnLine("p1", 2), returnLine("p2", 1), returnLine("p3", 1, "closed")];
+  await sendReturnAction("beymen", credentials, returnItem("a-1", "action", lines), "approve", ok);
+  await sendReturnAction("beymen", credentials, returnItem("a-1", "incoming", lines), "receive", ok);
+  await sendReturnAction("boyner", credentials, returnItem("b-1", "action", [returnLine("k1", 1), returnLine("k2", 1), returnLine("k3", 1, "review")]), "approve", ok);
+  assert.deepEqual(calls.map(([method, path, body]) => [method, path, body && JSON.parse(body)]), [
+    ["PATCH", "/claims/a-1/approve", [{ productId: "p1", quantity: 3 }, { productId: "p2", quantity: 1 }]],
+    ["PATCH", "/claims/a-1/receive", undefined],
+    ["PUT", "/sapigw/claims/b-1/items/approve", { claimLineItemIdList: ["k1", "k2"] }],
+  ]);
+  calls.length = 0;
+  await sendReturnAction("n11", credentials, returnItem("77", "action", [returnLine("", 1)]), "approve", ok);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0][2], /<sch:ClaimReturnApproveRequest><auth>.*<\/auth><claimReturnId>77<\/claimReturnId><\/sch:ClaimReturnApproveRequest>/);
+});
+
+test("uygun olmayan iadede istek gitmez, başarısız yanıt başarı sayılmaz", async () => {
+  const never = async () => { throw new Error("istek gitmemeliydi"); };
+  const refused = { message: "Bu işleme izin verilmiyor." };
+  const lines = [returnLine("p1", 1)];
+  for (const name of names) {
+    for (const stage of ["incoming", "review", "closed"]) await assert.rejects(sendReturnAction(name, credentials, returnItem("1", stage, lines), "approve", never), refused);
+    await assert.rejects(sendReturnAction(name, credentials, returnItem("1", "action", lines), "receive", never), refused);
+    for (const id of ["", "../orders/1", "1/2", "1?x"]) await assert.rejects(sendReturnAction(name, credentials, returnItem(id, "action", lines), "approve", never), refused);
+    await assert.rejects(sendReturnAction(name, credentials, returnItem("1", "action", lines), "approve", async () => new Response("", { status: 400 })), MarketplaceError);
+    // Zaman aşımında işlem ulaşmış olabilir; kullanıcı panele yönlendirilir.
+    await assert.rejects(sendReturnAction(name, credentials, returnItem("1", "action", lines), "approve", never), /ulaşmış olabilir/);
+  }
+  await assert.rejects(sendReturnAction("n11", credentials, returnItem("1", "action", lines), "approve",
+    async () => new Response("<result><status>failure</status><errorMessage>Süre doldu</errorMessage></result>")), /Süre doldu/);
+  await assert.rejects(sendReturnAction("beymen", credentials, returnItem("1", "action", [returnLine("", 1)]), "approve", never), /eksik bildirdi/);
+  assert.deepEqual(names.map(name => allowedAction(name, { stage: "incoming" })).filter(Boolean), ["receive"]);
+});
+
+test("iade reddi veya ertelemesi ile açıkça istenmeyen onay istek katmanından geçemez", async () => {
+  const never = async () => { throw new Error("istek gitmemeliydi"); };
+  const refused = { message: "Bu işleme izin verilmiyor." };
+  const n11 = endpoint("n11", credentials, N11_RETURNS_PATH);
+  for (const name of ["Approve", "Deny", "Pending"]) {
+    const xml = `<s:Body><sch:ClaimReturn${name}Request><claimReturnId>1</claimReturnId></sch:ClaimReturn${name}Request></s:Body>`;
+    await assert.rejects(send("n11", credentials, n11, never, { xml }), refused);
+    await assert.rejects(send("n11", credentials, n11, never, { xml: `<sch:ClaimReturnListRequest></sch:ClaimReturnListRequest>${xml}` }), refused);
+  }
+  for (const name of ["Deny", "Pending", "List"]) {
+    const xml = `<sch:ClaimReturn${name}Request></sch:ClaimReturn${name}Request>`;
+    await assert.rejects(send("n11", credentials, n11, never, { xml, returnAction: "approve" }), refused);
+  }
+  for (const [name, path] of [["beymen", "/claims/1/approve"], ["beymen", "/claims/1/dispute"], ["boyner", "/sapigw/claims/1/items/approve"], ["boyner", "/sapigw/claims/1/issue"]]) {
+    const url = endpoint(name, credentials, path);
+    await assert.rejects(send(name, credentials, url, never, { approve: true }), refused);
+    await assert.rejects(send(name, credentials, url, never, { body: {} }), refused);
+    await assert.rejects(send(name, credentials, url, never, { returnAction: "receive" }), refused);
+    if (!path.endsWith("/approve")) await assert.rejects(send(name, credentials, url, never, { returnAction: "approve", body: {} }), refused);
+  }
+});
+
+test("iade okunamazsa liste boş sayılmaz", async () => {
+  for (const name of names) {
+    await assert.rejects(fetchReturns(name, credentials, async () => new Response("{}"), now), MarketplaceError, name);
+    await assert.rejects(fetchReturns(name, credentials, async () => new Response("", { status: 500 }), now), MarketplaceError, name);
+  }
+  assert.equal(returnDate("20240809T11:43:54Z"), "2024-08-09T11:43:54.000Z");
+  assert.equal(returnDate("07/05/2025"), "2025-05-06T21:00:00.000Z");
+  assert.equal(returnDate(""), null);
+});
+
 test("toplama listesi aynı ürünü birleştirir, iptali ve kapanan siparişi saymaz", () => {
   const line = (change = {}) => ({ barcode: "570", stockCode: "S1", name: "LEGO", productName: "Çanta", productCode: "570", imageUrl: null, quantity: 1, cancelled: false, ...change });
   const order = (orderNumber, lines, status = "new") => ({ orderNumber, status, lines });
@@ -240,15 +370,17 @@ test("tarih biçimleri", () => {
   assert.equal(toIsoDate(null), null);
 });
 
-test("iptal, iade, stok ve fiyat uçları kodda yoktur; anahtar istemciye açılmaz", () => {
+test("iptal, iade reddi, stok ve fiyat uçları kodda yoktur; anahtar istemciye açılmaz", () => {
   const root = new URL("../lib/marketplaces/", import.meta.url);
   for (const file of readdirSync(root)) {
     const source = readFileSync(new URL(file, root), "utf8");
-    assert.doesNotMatch(source, /cancelOrder|status\/cancel|\/claims|price-and-inventory|price-stock|delete-products|["'`](PATCH|DELETE)["'`]/, file);
-    if (file !== "clients.ts") assert.doesNotMatch(source, /["'`]PUT["'`]/, file);
+    assert.doesNotMatch(source, /cancelOrder|status\/cancel|\/issue\b|\/dispute|claims\/create|ClaimReturn(?:Deny|Pending)|ClaimCancel|price-and-inventory|price-stock|delete-products|["'`]DELETE["'`]/, file);
+    if (!["clients.ts", "returns.ts"].includes(file)) assert.doesNotMatch(source, /items\/approve|ClaimReturnApprove|\/claims\//, file);
+    if (file !== "clients.ts") assert.doesNotMatch(source, /["'`](PUT|PATCH)["'`]/, file);
     assert.doesNotMatch(source, /NEXT_PUBLIC_|["']use (client|server)["']/, file);
   }
-  for (const method of ['"POST"', '"PUT"']) assert.equal(readFileSync(new URL("clients.ts", root), "utf8").split(method).length, 2);
+  // Yazma noktaları: Boyner etiketi ve n11 SOAP (POST), Beymen siparişi ve Boyner iadesi (PUT), Beymen iadesi (PATCH).
+  for (const [method, count] of [['"POST"', 1], ['"PUT"', 2], ['"PATCH"', 1]]) assert.equal(readFileSync(new URL("clients.ts", root), "utf8").split(method).length - 1, count);
   const server = readFileSync(new URL("server.ts", root), "utf8");
   assert.match(server, /^import "server-only";/);
   for (const [, name, body] of server.matchAll(/^export async function (\w+)[^\n]*\n([\s\S]*?)^}/gm)) {
@@ -319,7 +451,10 @@ test("filtreler ve sıralama", () => {
   assert.equal(ids({ search: "no-a" }), "a");
   assert.equal(ids({ search: "yılmaz" }), "abcd");
   assert.deepEqual(filterOrders(orders.filter(item => item.status === "new"), EMPTY_FILTERS, now).map(item => item.id), ["b", "a", "d"]);
-  assert.equal(tabOf(order("a", { labelPrintedAt: "x" })), "waiting");
+  assert.equal(tabOf(order("a")), "waiting");
+  assert.equal(tabOf(order("a", { labelPrintedAt: "x", status: "preparing" })), "prepared");
+  assert.equal(tabOf(order("a", { labelPrintedAt: "x", status: "shipped" })), "shipped");
+  assert.equal(tabOf(order("a", { labelPrintedAt: "x", status: "cancelled" })), "cancelled");
   assert.equal(tabOf(order("a", { status: "shipped" })), "shipped");
 });
 
@@ -366,4 +501,15 @@ test("A4 etiketi Beymen panelindeki alanları taşır", async () => {
   });
   for (const value of ["Yurtiçi Kargo", "Beymen MP: 207742", "CRG1", "Ayşe Yılmaz", "Gizli Sokak 5", "Kadıköy / İstanbul", "TEST SATICI A.Ş.", "MARKA", "Çok Renkli", "Standart", "S1"]) assert.ok(html.includes(value), value);
   assert.ok(!JSON.stringify(live.order).includes("SATICI"));
+});
+
+test("iade onayı kişiye özeldir; yetki uygulamadan verilemez", () => {
+  const server = readFileSync(new URL("../lib/marketplaces/server.ts", import.meta.url), "utf8");
+  const decide = server.slice(server.indexOf("export async function decideReturn"));
+  assert.ok(decide.indexOf("canDecideReturns(actor)") > 0 && decide.indexOf("canDecideReturns(actor)") < decide.indexOf("sendReturnAction("));
+  const sql = readFileSync(new URL("../supabase/migrations/20261230130000_marketplace_returns_page.sql", import.meta.url), "utf8");
+  assert.match(sql, /user_module_grants ENABLE ROW LEVEL SECURITY/);
+  assert.match(sql, /GRANT SELECT ON public\.user_module_grants TO authenticated, service_role;/);
+  assert.doesNotMatch(sql, /GRANT (?:ALL|INSERT|UPDATE|DELETE)|FOR (?:ALL|INSERT|UPDATE|DELETE)|SECURITY DEFINER|INSERT INTO public\.user_module_grants/);
+  assert.match(sql, /user_id = \(SELECT auth\.uid\(\)\)/);
 });

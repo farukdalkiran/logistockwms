@@ -3,28 +3,31 @@
 import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { ImageOff, Printer, X } from "lucide-react";
+import { tabOf } from "@/lib/marketplaces/board";
 import { pickList, pickListHtml, totalPieces } from "@/lib/marketplaces/picklist";
 import type { BoardOrder } from "@/lib/marketplaces/types";
 
-type Scope = "all" | "unprinted" | "printed";
+type Scope = "waiting" | "prepared" | "all";
 const SCOPES: { id: Scope; label: string }[] = [
-  { id: "all", label: "Tüm bekleyenler" }, { id: "unprinted", label: "Barkodu yazdırılmayanlar" }, { id: "printed", label: "Barkodu yazdırılanlar" },
+  { id: "waiting", label: "Bekleyen" }, { id: "prepared", label: "Hazırlandı" }, { id: "all", label: "İkisi birlikte" },
 ];
 
-/** Verilen bekleyen siparişlerde hangi üründen kaç adet toplanacağını gösterir ve A4 yazdırır. */
-export default function PickListDialog({ orders, filtered, onClose }: { orders: BoardOrder[]; filtered: boolean; onClose: () => void }) {
+/** Kargoya verilmemiş siparişlerde hangi üründen kaç adet toplanacağını gösterir ve A4 yazdırır. */
+export default function PickListDialog({ orders, filtered, initialScope, onClose }: {
+  orders: BoardOrder[]; filtered: boolean; initialScope: Scope; onClose: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [scope, setScope] = useState<Scope>("all");
+  const [scope, setScope] = useState(initialScope);
   useEffect(() => { dialog.current?.showModal(); }, []);
 
-  const inScope = (id: Scope) => orders.filter(order => id === "all" || (id === "printed") === Boolean(order.labelPrintedAt));
+  const inScope = (id: Scope) => orders.filter(order => id === "all" || tabOf(order) === id);
   const chosen = inScope(scope);
   const items = pickList(chosen);
 
   async function print() {
     const target = window.open("", "_blank", "width=820,height=900");
     if (!target) { toast.error("Tarayıcı yazdırma penceresini engelledi. Bu site için açılır pencerelere izin verin."); return; }
-    const title = `${SCOPES.find(item => item.id === scope)!.label}${filtered ? " (ekrandaki filtrelerle)" : ""}: ${chosen.length} sipariş`;
+    const title = `${scope === "all" ? "Bekleyen ve hazırlanan siparişler" : `${SCOPES.find(item => item.id === scope)!.label} sekmesi`}${filtered ? " (ekrandaki filtrelerle)" : ""}: ${chosen.length} sipariş`;
     target.document.open();
     target.document.write(pickListHtml(items, title, new Date().toLocaleString("tr-TR", { dateStyle: "long", timeStyle: "short" })));
     target.document.close();

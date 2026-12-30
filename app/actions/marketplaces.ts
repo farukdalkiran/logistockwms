@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requirePageActor } from "@/lib/auth/page-actor";
-import { createLabel, createStore, ORDERS_PATH, safeMessage, STORES_PATH, updateStore } from "@/lib/marketplaces/server";
+import { createLabel, createStore, decideReturn, ORDERS_PATH, RETURNS_PATH, safeMessage, STORES_PATH, updateStore } from "@/lib/marketplaces/server";
 import type { PrintedLabel } from "@/lib/marketplaces/types";
 
 type Result<T = null> = { ok: true; data: T } | { ok: false; error: string };
@@ -37,6 +37,16 @@ export async function printMarketplaceLabel(orderId: string, format: string): Pr
   try {
     await requirePageActor(ORDERS_PATH);
     return { ok: true, data: await createLabel(orderId, format) };
+  } catch (error) {
+    return { ok: false, error: safeMessage(error) };
+  }
+}
+
+export async function decideMarketplaceReturn(input: { storeId: string; returnId: string; action: string; pieces: number }): Promise<Result> {
+  try {
+    await requirePageActor(RETURNS_PATH);
+    await decideReturn(input ?? {});
+    return { ok: true, data: null };
   } catch (error) {
     return { ok: false, error: safeMessage(error) };
   }

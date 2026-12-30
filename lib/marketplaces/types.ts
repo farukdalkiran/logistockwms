@@ -83,6 +83,25 @@ export type BoardOrder = {
 export type WaitingOrder = { id: string; orderNumber: string; storeName: string };
 export type Board = { stores: StoreView[]; orders: BoardOrder[] };
 
+/** action: karar bekliyor; incoming: yolda; review: ihtilaflı veya incelemede; closed: sonuçlandı. */
+export type ReturnStage = "action" | "incoming" | "review" | "closed";
+export type ReturnLine = {
+  name: string; barcode: string; stockCode: string; quantity: number; imageUrl: string | null;
+  stage: ReturnStage; status: string; reason: string; note: string;
+  /** Onayda gönderilen kalem kimliği: Beymen ürün, Boyner iade kalemi. n11 talebin kendisini onaylar. */
+  ref: string;
+};
+export type ReturnAction = "approve" | "receive";
+/** Pazaryerinden canlı okunur, veritabanına yazılmaz. Telefon, e-posta ve adres alınmaz. */
+export type SyncedReturn = {
+  id: string; orderNumber: string; customer: string; requestedAt: string | null; stage: ReturnStage;
+  cargoProvider: string; trackingNumber: string; trackingUrl: string | null; deliveredAt: string | null; lines: ReturnLine[];
+};
+export type BoardReturn = Omit<SyncedReturn, "lines"> & {
+  storeId: string; lines: (ReturnLine & { productName: string | null })[];
+};
+export type ReturnBoard = { returns: BoardReturn[]; failures: { storeId: string; error: string }[]; readAt: string };
+
 /** approved: şimdi onaylandı; failed: onay gönderilemedi; manual: panelden onaylanmalı; none: zaten onaylı. */
 export type Approval = "approved" | "failed" | "manual" | "none";
 export type PrintedLabel = { label: PrintableLabel; approval: Approval };

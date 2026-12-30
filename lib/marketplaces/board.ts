@@ -1,7 +1,7 @@
 /** Sipariş tablosunun sekme, süre ve filtre kuralları. */
 import type { BoardOrder } from "./types.ts";
 
-export type Tab = "waiting" | "shipped" | "cancelled" | "other";
+export type Tab = "waiting" | "prepared" | "shipped" | "cancelled" | "other";
 export type Filters = {
   search: string;
   storeId: string;
@@ -37,8 +37,9 @@ export function cargoName(value: string): string {
 
 export const isOpen = (order: Pick<BoardOrder, "status">) => order.status === "new" || order.status === "preparing";
 
-export function tabOf(order: Pick<BoardOrder, "status">): Tab {
-  if (isOpen(order)) return "waiting";
+/** Barkodu yazdırılan sipariş, pazaryeri "kargoda" diyene kadar "Hazırlandı" sekmesinde bekler. */
+export function tabOf(order: Pick<BoardOrder, "status" | "labelPrintedAt">): Tab {
+  if (isOpen(order)) return order.labelPrintedAt ? "prepared" : "waiting";
   if (order.status === "shipped" || order.status === "delivered") return "shipped";
   return order.status === "cancelled" ? "cancelled" : "other";
 }

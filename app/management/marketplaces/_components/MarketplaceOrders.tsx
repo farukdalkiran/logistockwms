@@ -7,13 +7,15 @@ import { ChimeControls } from "@/components/providers/MarketplaceAlerts";
 import { printMarketplaceLabel } from "@/app/actions/marketplaces";
 import { EMPTY_FILTERS, filterOrders, isOpen, remaining, tabOf, type Filters, type Tab } from "@/lib/marketplaces/board";
 import { MARKETPLACES, type Board, type BoardLine, type BoardOrder, type PrintableLabel, type StoreView } from "@/lib/marketplaces/types";
-import { BRAND, BrandPanel, Studs } from "./BrandPanel";
+import { BrandPanel, StoreBrick } from "./BrandPanel";
+import { Choice, controlClass, Field, secondaryClass, timeFormat } from "./controls";
 import PickListDialog from "./PickListDialog";
 import { StoreLogo } from "./StoreManager";
 
 const POLL_MS = 60_000;
 const TABS: { id: Tab; label: string; empty: string }[] = [
   { id: "waiting", label: "Bekleyen", empty: "Hazırlanacak sipariş yok." },
+  { id: "prepared", label: "Hazırlandı", empty: "Barkodu yazdırılıp kargo bekleyen sipariş yok." },
   { id: "shipped", label: "Kargolandı", empty: "Kargoya verilen sipariş yok." },
   { id: "cancelled", label: "İptal", empty: "İptal edilen sipariş yok." },
   { id: "other", label: "Diğer", empty: "Ödeme bekleyen veya bölünmüş paket yok." },
@@ -21,18 +23,20 @@ const TABS: { id: Tab; label: string; empty: string }[] = [
 const LEVEL_COLOR = {
   late: "bg-red-700 text-white", soon: "bg-red-700 text-white", day: "bg-orange-400 text-slate-950", later: "bg-emerald-100 text-emerald-900",
 };
-const controlClass = "h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0f172a]/40";
-const secondaryClass = "flex h-9 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-bold text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-[#0f172a]/40 disabled:opacity-50";
-
-const timeFormat = (options: Intl.DateTimeFormatOptions) => {
-  const format = new Intl.DateTimeFormat("tr-TR", { ...options, timeZone: "Europe/Istanbul" });
-  return (iso: string | null) => iso ? format.format(new Date(iso)) : "";
-};
 const formatShort = timeFormat({ day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const formatDeadline = timeFormat({ day: "numeric", month: "long", weekday: "long", hour: "2-digit", minute: "2-digit" });
 const formatClock = timeFormat({ hour: "2-digit", minute: "2-digit" });
 const formatMoney = (order: BoardOrder) => order.total === null
   ? "" : new Intl.NumberFormat("tr-TR", { style: "currency", currency: order.currency }).format(order.total);
+
+/** En yakın kargo süresi, mağaza kutusunda yazar. */
+function nearestText(orders: BoardOrder[], now: number | null) {
+  if (orders.length === 0) return "Bekleyen sipariş yok";
+  const nearest = orders.map(order => order.shipBy ?? "").filter(Boolean).sort()[0];
+  if (!nearest || now === null) return "Bekleyen sipariş";
+  const left = remaining(nearest, now);
+  return left.level === "late" ? `En eskisi ${left.text} gecikti` : `İlk kargoya ${left.text}`;
+}
 
 /** Tıklama anında açılan pencereye etiketi yerleştirir. ZPL yazıcı dosyası olarak iner. */
 function showLabel(target: Window | null, label: PrintableLabel) {
@@ -102,8 +106,10 @@ export default function MarketplaceOrders({ initial }: { initial: Board }) {
   const cargos = useMemo(() => [...new Set(board.orders.map(order => order.cargoProvider).filter(Boolean))].sort(), [board.orders]);
   const matching = useMemo(() => filterOrders(board.orders, filters, now ?? 0), [board.orders, filters, now]);
   const visible = matching.filter(order => tabOf(order) === tab);
-  const waiting = useMemo(() => board.orders.filter(isOpen), [board.orders]);
-  const late = now === null ? 0 : waiting.filter(order => order.shipBy && Date.parse(order.shipBy) < now).length;
+  const waiting = useMemo(() => board.orders.filter(order => tabOf(order) === "waiting"), [board.orders]);
+  const prepared = useMemo(() => board.orders.filter(order => tabOf(order) === "prepared"), [board.orders]);
+  // Hazırlanmış ama kargoya verilmemiş sipariş de gecikebilir.
+  const late = now === null ? 0 : [...waiting, ...prepared].filter(order => order.shipBy && Date.parse(order.shipBy) < now).length;
   const stopShipping = board.orders.filter(order => order.status === "cancelled" && order.labelPrintedAt);
   const failing = board.stores.filter(store => store.lastError);
   const lastSync = board.stores.map(store => store.lastSyncedAt ?? "").sort().at(-1) ?? "";
@@ -127,7 +133,8 @@ export default function MarketplaceOrders({ initial }: { initial: Board }) {
     const { label, approval } = result.data;
     showLabel(target, label);
     const market = MARKETPLACES[stores.get(order.storeId)?.marketplace ?? "beymen"].label;
-    if (approval === "approved") toast.success(`${order.orderNumber} ${market} üzerinde onaylandı.`);
+    if (approval === "approved") toast.success(`${order.orderNumber} ${market} üzerinde onaylandı, Hazırlandı sekmesine taşındı.`, { duration: 6000 });
+    if (approval === "none" && !order.labelPrintedAt) toast.success(`${order.orderNumber} Hazırlandı sekmesine taşındı.`, { duration: 6000 });
     if (approval === "failed") toast.error(`Etiket hazır, ama ${order.orderNumber} ${market} üzerinde onaylanamadı. Siparişi ${market} panelinden onaylayın.`, { duration: 15000 });
     if (approval === "manual") toast(`${order.orderNumber} henüz onaylanmamış. Siparişi ${market} panelinden onaylayın.`, { duration: 12000 });
     const labelPrintedAt = new Date().toISOString();
@@ -141,9 +148,11 @@ export default function MarketplaceOrders({ initial }: { initial: Board }) {
   return (
     <section className="flex w-full flex-col gap-4 pb-6">
       <BrandPanel title="Pazaryeri Siparişleri" art="bags"
-        summary={waiting.length === 0 ? "Hazırlanacak sipariş yok." : (
-          <>{waiting.length} sipariş hazırlanacak.{late > 0 && <b className="text-red-700"> {late} siparişin kargo süresi geçti.</b>}</>
-        )}
+        summary={<>
+          {waiting.length === 0 ? "Hazırlanacak sipariş yok." : `${waiting.length} sipariş hazırlanacak.`}
+          {prepared.length > 0 && ` ${prepared.length} hazır sipariş kargo bekliyor.`}
+          {late > 0 && <b className="text-red-700"> {late} siparişin kargo süresi geçti.</b>}
+        </>}
         action={<>
           <button type="button" onClick={() => void sync()} disabled={syncing} className="flex h-10 items-center gap-2 rounded-md bg-[#0f172a] px-4 text-sm font-bold text-white hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f172a] disabled:opacity-60">
             <RefreshCw size={15} className={syncing ? "motion-safe:animate-spin" : ""} aria-hidden /> {syncing ? "Yenileniyor" : "Yenile"}
@@ -156,14 +165,15 @@ export default function MarketplaceOrders({ initial }: { initial: Board }) {
         </>}>
         <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
           {board.stores.map(store => (
-            <StoreBrick key={store.id} store={store} now={now} selected={filters.storeId === store.id}
-              orders={waiting.filter(order => order.storeId === store.id)}
+            <StoreBrick key={store.id} store={store} selected={filters.storeId === store.id}
+              count={waiting.filter(order => order.storeId === store.id).length}
+              detail={nearestText(waiting.filter(order => order.storeId === store.id), now)}
               onSelect={() => { set({ storeId: filters.storeId === store.id ? "" : store.id }); setTab("waiting"); }} />
           ))}
         </div>
       </BrandPanel>
 
-      {picking && <PickListDialog orders={matching.filter(isOpen)} filtered={activeFilters > 0} onClose={() => setPicking(false)} />}
+      {picking && <PickListDialog orders={matching.filter(isOpen)} filtered={activeFilters > 0} initialScope={tab === "prepared" ? "prepared" : "waiting"} onClose={() => setPicking(false)} />}
 
       {stopShipping.length > 0 && (
         <div role="alert" className="flex gap-3 rounded-md border border-red-300 bg-red-50 p-4 text-sm text-red-900">
@@ -246,47 +256,6 @@ export default function MarketplaceOrders({ initial }: { initial: Board }) {
         )}
       </div>
     </section>
-  );
-}
-
-/** Mağazanın bekleyen siparişleri; her çıkıntı bir sipariştir. Basınca liste o mağazaya süzülür. */
-function StoreBrick({ store, orders, now, selected, onSelect }: {
-  store: StoreView; orders: BoardOrder[]; now: number | null; selected: boolean; onSelect: () => void;
-}) {
-  const brand = store.isActive ? BRAND[store.marketplace] : { bg: "bg-slate-200", text: "text-slate-700" };
-  const nearest = orders.map(order => order.shipBy ?? "").filter(Boolean).sort()[0];
-  const left = nearest && now !== null ? remaining(nearest, now) : null;
-  return (
-    <button type="button" aria-pressed={selected} onClick={onSelect}
-      className={`flex flex-col justify-end rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0f172a] ${selected ? "ring-[3px] ring-[#0f172a] ring-offset-[3px]" : ""}`}>
-      <Studs count={Math.min(orders.length, 6)} className={brand.bg} />
-      <span className={`flex w-full items-center gap-4 rounded-md px-4 py-3 ${brand.bg} ${brand.text}`}>
-        <span className="text-3xl font-bold leading-none tabular-nums">{orders.length}</span>
-        <span className="min-w-0 text-sm font-bold leading-5">
-          <span className="block truncate">{store.name}</span>
-          <span className="block text-xs font-semibold">
-            {!store.isActive ? "Mağaza kapalı" : orders.length === 0 ? "Bekleyen sipariş yok"
-              : left ? (left.level === "late" ? `En eskisi ${left.text} gecikti` : `İlk kargoya ${left.text}`) : "Bekleyen sipariş"}
-          </span>
-        </span>
-      </span>
-    </button>
-  );
-}
-
-function Field({ label, className = "", children }: { label: string; className?: string; children: React.ReactNode }) {
-  return <label className={`flex min-w-0 flex-col gap-1 text-xs font-bold text-slate-700 ${className}`}>{label}{children}</label>;
-}
-
-function Choice({ label, value, options, onChange }: {
-  label: string; value: string; options: [value: string, text: string][]; onChange: (value: string) => void;
-}) {
-  return (
-    <Field label={label}>
-      <select value={value} onChange={event => onChange(event.target.value)} className={`${controlClass} ${value && label !== "Sıralama" ? "border-[#0f172a]" : ""}`}>
-        {options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
-      </select>
-    </Field>
   );
 }
 

@@ -108,7 +108,7 @@ function StoreCard({ store, onEdit }: { store: StoreSummary; onEdit?: () => void
         </div>
         {store.lastError && <p className="rounded-md bg-red-50 p-3 text-sm font-semibold text-red-800">{store.lastError}</p>}
         <dl className="grid grid-cols-3 gap-3 border-t border-slate-200 pt-4">
-          {([["Bekleyen", store.waiting], ["Kargolanan", store.shipped], ["İptal", store.cancelled]] as const).map(([label, value]) => (
+          {([["Kargolanacak", store.waiting], ["Kargolanan", store.shipped], ["İptal", store.cancelled]] as const).map(([label, value]) => (
             <div key={label} className="flex flex-col-reverse">
               <dt className="text-xs font-semibold text-slate-600">{label}</dt>
               <dd className="text-2xl font-bold tabular-nums text-slate-900">{value}</dd>
