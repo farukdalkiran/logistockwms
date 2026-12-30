@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -67,6 +67,22 @@ export const Navbar = () => {
 
   const [dbPermissions, setDbPermissions] = useState<string[]>([]);
   const [navLinks, setNavLinks] = useState<SystemModule[]>([]);
+  const barRef = useRef<HTMLDivElement>(null);
+
+  // Menü alt satıra geçince yapışkan kartlar altında kalmasın diye gerçek yükseklik paylaşılır.
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => root.style.setProperty("--navbar-height", `${bar.offsetHeight}px`));
+    observer.observe(bar);
+    return () => { observer.disconnect(); root.style.removeProperty("--navbar-height"); };
+  }, []);
+
+  // Sağ kenara yakın menüler sola doğru açılır; yoksa sayfa yana taşar.
+  const alignDropdown = (item: HTMLElement) => {
+    item.dataset.align = item.getBoundingClientRect().left + 240 > document.documentElement.clientWidth ? "right" : "left";
+  };
 
   useEffect(() => {
     if (isMobileMenuOpen) document.body.style.overflow = "hidden";
@@ -189,7 +205,7 @@ export const Navbar = () => {
   const canSeeSettingsFolder = hasDirectAccess("settings") || hasDirectAccess("role_settings") || hasDirectAccess("password_settings") || hasDirectAccess("system_settings");
 
   return (
-    <div className="sticky top-0 z-50 flex flex-col w-full shadow-md font-['Quicksand'] select-none">
+    <div ref={barRef} className="sticky top-0 z-50 flex flex-col w-full shadow-md font-['Quicksand'] select-none">
       
       {/* ==================== 1. KAT: ERP TOP BAR (Karanlık Tema) ==================== */}
       <div className="bg-[#0b1120] text-slate-300 h-[46px] border-b border-slate-800/80 relative z-50">
@@ -331,18 +347,18 @@ export const Navbar = () => {
       </div>
 
       {/* ==================== 2. KAT: MAIN BAR (Aydınlık Tema & Kesintisiz Dropdown) ==================== */}
-      <nav className="bg-white h-[52px] border-b border-slate-200 relative z-40">
-        <div className="w-full px-4 md:px-6 h-full flex items-center justify-between">
+      <nav className="bg-white min-h-[52px] border-b border-slate-200 relative z-40">
+        <div className="w-full px-4 md:px-6 min-h-[51px] flex items-center justify-between">
           
-          <div className="flex items-center h-full w-full min-w-0">
-            <Link href="/" className="flex-shrink-0 flex items-center gap-2 cursor-pointer mr-6 hover:opacity-90 transition-colors">
+          <div className="flex items-center lg:items-start w-full min-w-0">
+            <Link href="/" className="flex-shrink-0 flex h-[51px] items-center gap-2 cursor-pointer mr-6 hover:opacity-90 transition-colors">
               <Logo variant="primary" className="text-2xl" />
               <span className="text-slate-900 font-black text-sm tracking-tighter uppercase hidden sm:block">WMS</span>
             </Link>
 
-            <div className="w-px h-6 bg-slate-200 hidden lg:block mr-4"></div>
+            <div className="w-px h-6 mt-3.5 bg-slate-200 hidden lg:block mr-4 shrink-0"></div>
 
-            <div className="hidden lg:flex h-full items-center gap-1.5 min-w-0">
+            <div className="hidden lg:flex flex-1 flex-wrap items-center gap-x-1.5 py-[3.5px] min-w-0">
               {userProfile && navLinks.map((link) => {
                 if (!canViewFolder(link)) return null;
 
@@ -354,7 +370,7 @@ export const Navbar = () => {
                 const isActive = isPathActive(link.path) || authSubItems.some((sub) => isPathActive(sub.path));
 
                 return (
-                  <div key={link.id} className="relative group h-full flex items-center flex-shrink-0">
+                  <div key={link.id} onMouseEnter={(e) => alignDropdown(e.currentTarget)} className="relative group h-11 flex items-center flex-shrink-0">
                     <Link
                       href={isClickable ? link.path : "#"}
                       onClick={(e) => { if (!isClickable && hasSubItems) e.preventDefault(); }}
@@ -379,7 +395,7 @@ export const Navbar = () => {
                     </Link>
 
                     {hasSubItems && (
-                      <div className="absolute top-full left-0 pt-1 min-w-[220px] opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-opacity duration-200 z-[100]">
+                      <div className="absolute top-full left-0 pt-1 min-w-[220px] hidden group-hover:block group-data-[align=right]:left-auto group-data-[align=right]:right-0 z-[100]">
                         <div className="absolute -top-1 left-0 w-full h-2 bg-transparent"></div>
                         <div className="bg-white rounded-lg shadow-[0_10px_40px_-10px_rgba(0,0,0,0.15)] border border-slate-100 overflow-hidden py-1.5 relative">
                           {isActive && <div className="absolute top-0 left-0 w-1 h-full bg-[#dc3545]"></div>}

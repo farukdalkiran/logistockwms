@@ -314,7 +314,7 @@ export default function RoleSettingsClient({ userProfile }: RoleSettingsClientPr
       <section className="flex flex-col gap-4">
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           
-          <div className="xl:col-span-3 flex flex-col gap-4 sticky top-[100px]">
+          <div className="xl:col-span-3 flex flex-col gap-4 xl:sticky xl:top-[calc(var(--navbar-height,98px)+2px)]">
             
             <div className="bg-white border border-slate-200 rounded-sm shadow-sm flex flex-col overflow-hidden max-h-[600px]">
               <div className="p-4 border-b border-slate-100 bg-slate-50">

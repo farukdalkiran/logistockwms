@@ -55,6 +55,8 @@ jobs:
         run: node --experimental-strip-types --test tests/terminal-session-token.test.mjs
       - name: Security rules regression
         run: node --experimental-strip-types --test tests/security-rules.test.mjs
+      - name: Marketplace clients, labels and secrets
+        run: node --experimental-strip-types --test tests/marketplaces.test.mjs
       - name: TypeScript
         run: npx tsc --noEmit
       - name: Next.js build

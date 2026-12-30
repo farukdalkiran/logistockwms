@@ -36,7 +36,7 @@ export default function ShipmentLookupCard({
   step,
 }: ShipmentLookupCardProps) {
   return (
-    <section aria-label="Gönderi sorgulama" className="rounded-lg bg-slate-900 p-3 text-white shadow-md sm:p-4 md:sticky md:top-[104px] md:z-20 md:before:absolute md:before:inset-x-0 md:before:-top-3 md:before:h-3 md:before:bg-slate-50">
+    <section aria-label="Gönderi sorgulama" className="rounded-lg bg-slate-900 p-3 text-white shadow-md sm:p-4 md:sticky md:top-[calc(var(--navbar-height,98px)+6px)] md:z-20 md:before:absolute md:before:inset-x-0 md:before:-top-3 md:before:h-3 md:before:bg-slate-50">
       <form
         className="flex flex-col gap-2 md:flex-row"
         onSubmit={(event) => {

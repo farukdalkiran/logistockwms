@@ -23,6 +23,8 @@ const contentSecurityPolicy = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Geliştirme modu sunucu işlemlerinin girdilerini (parola, API anahtarı) günlüğe açık yazar.
+  logging: { serverFunctions: false },
   async headers() {
     return [{
       source: "/:path*",
