@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import {
-  fetchBoynerLabel, fetchChangedOrders, fetchLiveOrder, MarketplaceError, MAX_WINDOW_MS, parseBoynerLabel,
+  approveBeymenOrder, fetchBoynerLabel, fetchChangedOrders, fetchLiveOrder, MarketplaceError, MAX_WINDOW_MS, parseBoynerLabel,
   toIsoDate, verifyCredentials,
 } from "../lib/marketplaces/clients.ts";
 import { cargoName, EMPTY_FILTERS, filterOrders, remaining, tabOf } from "../lib/marketplaces/board.ts";
+import { pickList, pickListHtml, totalPieces } from "../lib/marketplaces/picklist.ts";
 import { barcodeSvg, code128, labelHtml } from "../lib/marketplaces/label.ts";
 
 const credentials = { sellerId: "42", apiKey: "test-key", apiSecret: "test-secret" };
@@ -146,6 +147,34 @@ test("etiket için doğru paket seçilir", async () => {
   await assert.rejects(fetchLiveOrder("n11", credentials, { externalId: "0", orderNumber: "N1" }, request), MarketplaceError);
 });
 
+test("Beymen onayı yalnızca işleme alma adresine gövdesiz gider", async () => {
+  const calls = [];
+  await approveBeymenOrder(credentials, "ab-12", async (url, init) => { calls.push([init.method, url.href, init.body]); return new Response(null, { status: 202 }); });
+  assert.deepEqual(calls, [["PUT", "https://partner-api.beymen.com/orders/ab-12/status/picking", undefined]]);
+  const never = async () => { throw new Error("istek gitmemeliydi"); };
+  for (const id of ["", "a/../b", "x/status/cancel?", "../stock"]) {
+    await assert.rejects(approveBeymenOrder(credentials, id, never), { message: "Bu işleme izin verilmiyor." });
+  }
+  await assert.rejects(approveBeymenOrder(credentials, "ab", async () => new Response("", { status: 400 })), MarketplaceError);
+});
+
+test("toplama listesi aynı ürünü birleştirir, iptali ve kapanan siparişi saymaz", () => {
+  const line = (change = {}) => ({ barcode: "570", stockCode: "S1", name: "LEGO", productName: "Çanta", productCode: "570", imageUrl: null, quantity: 1, cancelled: false, ...change });
+  const order = (orderNumber, lines, status = "new") => ({ orderNumber, status, lines });
+  const items = pickList([
+    order("A", [line({ quantity: 2 }), line({ cancelled: true, quantity: 5 })]),
+    order("B", [line({ barcode: "MAGAZA-570" }), line({ barcode: "9", productCode: null, productName: null, name: "<b>Yeni</b>" })], "preparing"),
+    order("C", [line({ quantity: 9 })], "shipped"),
+    order("D", [line({ quantity: 9 })], "cancelled"),
+  ]);
+  assert.deepEqual(items.map(item => [item.code, item.quantity]).sort(), [["570", 3], ["9", 1]]);
+  assert.deepEqual(items.find(item => item.code === "570").orders, [{ orderNumber: "A", quantity: 2 }, { orderNumber: "B", quantity: 1 }]);
+  assert.equal(totalPieces(items), 4);
+  const html = pickListHtml(items, "<script>x</script>", "bugün");
+  assert.doesNotMatch(html, /<script|<b>Yeni/);
+  assert.match(html, /2 çeşit, toplam 4 adet/);
+});
+
 test("Boyner etiketi önce okunur, yalnızca yoksa ürettirilir", async () => {
   const pdf = Buffer.from("%PDF-1.4 deneme");
   assert.equal(parseBoynerLabel(pdf).kind, "pdf");
@@ -215,10 +244,11 @@ test("iptal, iade, stok ve fiyat uçları kodda yoktur; anahtar istemciye açıl
   const root = new URL("../lib/marketplaces/", import.meta.url);
   for (const file of readdirSync(root)) {
     const source = readFileSync(new URL(file, root), "utf8");
-    assert.doesNotMatch(source, /cancelOrder|status\/cancel|\/claims|price-and-inventory|price-stock|delete-products|["'`](PUT|PATCH|DELETE)["'`]/, file);
+    assert.doesNotMatch(source, /cancelOrder|status\/cancel|\/claims|price-and-inventory|price-stock|delete-products|["'`](PATCH|DELETE)["'`]/, file);
+    if (file !== "clients.ts") assert.doesNotMatch(source, /["'`]PUT["'`]/, file);
     assert.doesNotMatch(source, /NEXT_PUBLIC_|["']use (client|server)["']/, file);
   }
-  assert.equal(readFileSync(new URL("clients.ts", root), "utf8").match(/"POST"/g).length, 1);
+  for (const method of ['"POST"', '"PUT"']) assert.equal(readFileSync(new URL("clients.ts", root), "utf8").split(method).length, 2);
   const server = readFileSync(new URL("server.ts", root), "utf8");
   assert.match(server, /^import "server-only";/);
   for (const [, name, body] of server.matchAll(/^export async function (\w+)[^\n]*\n([\s\S]*?)^}/gm)) {

@@ -1,4 +1,5 @@
 /** Hazır etiket vermeyen pazaryerleri için kargo etiketi (Code 128 barkodlu). */
+import { escapeHtml } from "./picklist.ts";
 import { logoHtml } from "./logos.ts";
 import type { LabelDetails, Marketplace, OrderLine, Recipient } from "./types.ts";
 
@@ -44,9 +45,6 @@ export function barcodeSvg(text: string, maxWidthMm = 92): string {
 
 /** Zebra etiketinde sabit bölümlerden sonra ad, adres, gönderen ve ürün satırlarına kalan yükseklik. */
 const ROOM_MM = 54;
-
-const escapeHtml = (value: string) =>
-  value.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 
 export type LabelInput = {
   format: "sticker" | "a4";

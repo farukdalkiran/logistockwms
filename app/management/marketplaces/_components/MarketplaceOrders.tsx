@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { AlertTriangle, Check, ImageOff, Printer, RefreshCw, Search, X } from "lucide-react";
+import { AlertTriangle, Check, ClipboardList, ImageOff, Printer, RefreshCw, Search, X } from "lucide-react";
 import { ChimeControls } from "@/components/providers/MarketplaceAlerts";
 import { printMarketplaceLabel } from "@/app/actions/marketplaces";
 import { EMPTY_FILTERS, filterOrders, isOpen, remaining, tabOf, type Filters, type Tab } from "@/lib/marketplaces/board";
 import { MARKETPLACES, type Board, type BoardLine, type BoardOrder, type PrintableLabel, type StoreView } from "@/lib/marketplaces/types";
 import { BRAND, BrandPanel, Studs } from "./BrandPanel";
+import PickListDialog from "./PickListDialog";
 import { StoreLogo } from "./StoreManager";
 
 const POLL_MS = 60_000;
@@ -64,6 +65,7 @@ export default function MarketplaceOrders({ initial }: { initial: Board }) {
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState("");
   const [busy, setBusy] = useState("");
+  const [picking, setPicking] = useState(false);
   const running = useRef(false);
 
   const sync = useCallback(async () => {
@@ -122,10 +124,17 @@ export default function MarketplaceOrders({ initial }: { initial: Board }) {
       void sync();
       return;
     }
-    showLabel(target, result.data);
+    const { label, approval } = result.data;
+    showLabel(target, label);
+    const market = MARKETPLACES[stores.get(order.storeId)?.marketplace ?? "beymen"].label;
+    if (approval === "approved") toast.success(`${order.orderNumber} ${market} üzerinde onaylandı.`);
+    if (approval === "failed") toast.error(`Etiket hazır, ama ${order.orderNumber} ${market} üzerinde onaylanamadı. Siparişi ${market} panelinden onaylayın.`, { duration: 15000 });
+    if (approval === "manual") toast(`${order.orderNumber} henüz onaylanmamış. Siparişi ${market} panelinden onaylayın.`, { duration: 12000 });
     const labelPrintedAt = new Date().toISOString();
     setBoard(current => ({
-      ...current, orders: current.orders.map(item => item.id === order.id ? { ...item, labelPrintedAt } : item),
+      ...current, orders: current.orders.map(item => item.id === order.id ? {
+        ...item, labelPrintedAt, ...(approval === "approved" ? { status: "preparing" as const } : {}),
+      } : item),
     }));
   }
 
@@ -139,6 +148,9 @@ export default function MarketplaceOrders({ initial }: { initial: Board }) {
           <button type="button" onClick={() => void sync()} disabled={syncing} className="flex h-10 items-center gap-2 rounded-md bg-[#0f172a] px-4 text-sm font-bold text-white hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f172a] disabled:opacity-60">
             <RefreshCw size={15} className={syncing ? "motion-safe:animate-spin" : ""} aria-hidden /> {syncing ? "Yenileniyor" : "Yenile"}
           </button>
+          <button type="button" onClick={() => setPicking(true)} className="flex h-10 items-center gap-2 rounded-md border border-[#0f172a] bg-white px-4 text-sm font-bold text-[#0f172a] hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f172a]">
+            <ClipboardList size={16} aria-hidden /> Toplama listesi
+          </button>
           <span className="text-xs font-semibold text-slate-600">{lastSync ? `Son yenileme ${formatClock(lastSync)}. ` : ""}Ekran açıkken dakikada bir yenilenir.</span>
           <ChimeControls />
         </>}>
@@ -150,6 +162,8 @@ export default function MarketplaceOrders({ initial }: { initial: Board }) {
           ))}
         </div>
       </BrandPanel>
+
+      {picking && <PickListDialog orders={matching.filter(isOpen)} filtered={activeFilters > 0} onClose={() => setPicking(false)} />}
 
       {stopShipping.length > 0 && (
         <div role="alert" className="flex gap-3 rounded-md border border-red-300 bg-red-50 p-4 text-sm text-red-900">

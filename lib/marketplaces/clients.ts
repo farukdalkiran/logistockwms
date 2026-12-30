@@ -16,6 +16,7 @@ const ORIGINS: Record<Marketplace, string> = {
 };
 const LABELS: Record<Marketplace, string> = { boyner: "Boyner", n11: "n11", beymen: "Beymen" };
 const BOYNER_CREATE_LABEL = "/sapigw/label/create-common-label";
+const BEYMEN_APPROVE = /^\/orders\/[\w-]+\/status\/picking$/;
 
 const TIMEOUT_MS = 15_000;
 const MAX_PAGES = 30;
@@ -77,16 +78,19 @@ async function rejectionReason(response: Response, credentials: Credentials) {
   return reason && ![credentials.apiKey, credentials.apiSecret].some(secret => reason.includes(secret)) ? ` Yanıtı: ${reason}` : "";
 }
 
-async function send(marketplace: Marketplace, credentials: Credentials, url: URL, request: Fetch, body?: Raw) {
+async function send(marketplace: Marketplace, credentials: Credentials, url: URL, request: Fetch, body?: Raw, approve = false) {
   const label = LABELS[marketplace];
-  // Yazma yalnızca Boyner etiket üretimi içindir; başka hiçbir yol gövde gönderemez.
+  // Yazma yalnızca Beymen sipariş onayı ve Boyner etiket üretimi içindir; başka hiçbir yol değişiklik gönderemez.
+  if (approve && (body || marketplace !== "beymen" || !BEYMEN_APPROVE.test(url.pathname))) {
+    throw new MarketplaceError("Bu işleme izin verilmiyor.");
+  }
   if (body && !(marketplace === "boyner" && url.pathname === BOYNER_CREATE_LABEL)) {
     throw new MarketplaceError("Bu işleme izin verilmiyor.");
   }
   let response: Response;
   try {
     response = await request(url, {
-      method: body ? "POST" : "GET",
+      method: approve ? "PUT" : body ? "POST" : "GET",
       headers: {
         Accept: "application/json",
         ...(body ? { "Content-Type": "application/json" } : {}),
@@ -314,6 +318,15 @@ export async function fetchLiveOrder(
   const match = items.map(ADAPTERS[marketplace].parse).find(item => item.order.external_id === target.externalId);
   if (!match) throw new MarketplaceError(`Sipariş ${LABELS[marketplace]} üzerinde bulunamadı.`);
   return match;
+}
+
+/** Beymen'de "Yeni Sipariş" durumunu "Gönderime Hazır" yapar. Geri alma işlemi belgede yoktur. */
+export async function approveBeymenOrder(credentials: Credentials, externalId: string, request: Fetch = fetch) {
+  // Kimlik adresin parçası olur; "../" gibi değerler başka bir siparişe kayamaz.
+  if (!/^[\w-]+$/.test(externalId)) throw new MarketplaceError("Bu işleme izin verilmiyor.");
+  const response = await send("beymen", credentials,
+    endpoint("beymen", credentials, `/orders/${externalId}/status/picking`), request, undefined, true);
+  if (!response.ok) throw new MarketplaceError(`Beymen siparişi onaylamadı (kod ${response.status}).`);
 }
 
 export type BoynerLabel = { kind: "pdf"; base64: string } | { kind: "zpl"; text: string };

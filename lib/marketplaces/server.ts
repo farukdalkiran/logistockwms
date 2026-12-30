@@ -3,13 +3,13 @@ import "server-only";
 import { requirePageActor, type Actor } from "@/lib/auth/page-actor";
 import { assertUuid, cleanText } from "@/lib/auth/rules";
 import {
-  fetchBoynerLabel, fetchChangedOrders, fetchLiveOrder, MarketplaceError, verifyCredentials,
+  approveBeymenOrder, fetchBoynerLabel, fetchChangedOrders, fetchLiveOrder, MarketplaceError, verifyCredentials,
 } from "./clients.ts";
 import { cargoName } from "./board.ts";
 import { labelHtml } from "./label.ts";
 import {
-  MARKETPLACES, type Board, type BoardOrder, type Credentials, type LabelFormat, type Marketplace,
-  type OrderLine, type OrderStatus, type PrintableLabel, type StoreSummary, type StoreView, type WaitingOrder,
+  MARKETPLACES, type Approval, type Board, type BoardOrder, type Credentials, type LabelFormat, type Marketplace,
+  type OrderLine, type OrderStatus, type PrintableLabel, type PrintedLabel, type StoreSummary, type StoreView, type WaitingOrder,
 } from "./types.ts";
 
 export const ORDERS_PATH = "/management/marketplaces";
@@ -258,7 +258,7 @@ async function readBoard(db: Db): Promise<Board> {
       labelPrintedAt: row.prepared_at, // Sipariş, etiketi alınınca hazırlanmış sayılır.
       lines: row.lines.map(line => {
         const product = findProduct(line);
-        return { ...line, imageUrl: product?.image_url ?? null, productName: product?.name ?? null };
+        return { ...line, imageUrl: product?.image_url ?? null, productName: product?.name ?? null, productCode: product?.barcode || product?.sku || null };
       }),
     })),
   };
@@ -277,7 +277,7 @@ async function readOrder(db: Db, orderId: unknown) {
   };
 }
 
-export async function createLabel(orderId: unknown, requested: unknown): Promise<PrintableLabel> {
+export async function createLabel(orderId: unknown, requested: unknown): Promise<PrintedLabel> {
   const actor = await requirePageActor(ORDERS_PATH);
   const saved = await readOrder(actor.db, orderId);
   const { marketplace } = saved.store;
@@ -314,13 +314,35 @@ export async function createLabel(orderId: unknown, requested: unknown): Promise
     };
   }
 
+  // Etiket hazır olmadan onay gitmez. Onay başarısızsa etiket yine verilir, ekranda uyarılır.
+  let approval: Approval = "none";
+  if (order.status === "new") {
+    approval = "manual";
+    if (marketplace === "beymen") {
+      try {
+        await approveBeymenOrder(credentials, order.external_id);
+        approval = "approved";
+      } catch (cause) {
+        approval = "failed";
+        console.error("[MARKETPLACE_APPROVE]", cause instanceof MarketplaceError ? cause.message : "unknown");
+      }
+    }
+  }
+
   // Kayıt tutulamazsa etiket yine de verilir; kargo bu yüzden beklemez.
   const { error } = await actor.db.from("marketplace_orders")
-    .update({ prepared_at: new Date().toISOString(), prepared_by: actor.userId }).eq("id", saved.id);
+    .update({
+      prepared_at: new Date().toISOString(), prepared_by: actor.userId,
+      ...(approval === "approved" ? { status: "preparing", raw_status: "2" } : {}),
+    }).eq("id", saved.id);
   if (error) console.error("[MARKETPLACE_LABEL]", error.message);
   await writeLog(actor, "MARKETPLACE_LABEL_PRINTED",
     `${MARKETPLACES[marketplace].label} ${order.order_number} siparişinin etiketi alındı (${format}).`);
-  return label;
+  if (approval === "approved" || approval === "failed") {
+    await writeLog(actor, approval === "approved" ? "MARKETPLACE_ORDER_APPROVED" : "MARKETPLACE_ORDER_APPROVE_FAILED",
+      `${MARKETPLACES[marketplace].label} ${order.order_number} siparişi ${approval === "approved" ? "onaylandı" : "onaylanamadı"}.`);
+  }
+  return { label, approval };
 }
 
 export const safeMessage = (error: unknown) => {

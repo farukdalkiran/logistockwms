@@ -63,7 +63,7 @@ export type StoreView = {
 /** Mağaza Yönetimi kartı; sayılar kayıtlı siparişlerden gelir. */
 export type StoreSummary = StoreView & { waiting: number; shipped: number; cancelled: number };
 
-export type BoardLine = OrderLine & { imageUrl: string | null; productName: string | null };
+export type BoardLine = OrderLine & { imageUrl: string | null; productName: string | null; productCode: string | null };
 export type BoardOrder = {
   id: string;
   storeId: string;
@@ -82,6 +82,10 @@ export type BoardOrder = {
 /** Site genelindeki sesli bildirimin gördüğü kadarı; müşteri bilgisi içermez. */
 export type WaitingOrder = { id: string; orderNumber: string; storeName: string };
 export type Board = { stores: StoreView[]; orders: BoardOrder[] };
+
+/** approved: şimdi onaylandı; failed: onay gönderilemedi; manual: panelden onaylanmalı; none: zaten onaylı. */
+export type Approval = "approved" | "failed" | "manual" | "none";
+export type PrintedLabel = { label: PrintableLabel; approval: Approval };
 
 export type PrintableLabel =
   | { kind: "html"; html: string }
