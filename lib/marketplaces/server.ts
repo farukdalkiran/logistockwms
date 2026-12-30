@@ -9,7 +9,7 @@ import { cargoName } from "./board.ts";
 import { labelHtml } from "./label.ts";
 import {
   MARKETPLACES, type Board, type BoardOrder, type Credentials, type LabelFormat, type Marketplace,
-  type OrderLine, type OrderStatus, type PrintableLabel, type StoreSummary, type StoreView,
+  type OrderLine, type OrderStatus, type PrintableLabel, type StoreSummary, type StoreView, type WaitingOrder,
 } from "./types.ts";
 
 export const ORDERS_PATH = "/management/marketplaces";
@@ -184,11 +184,27 @@ async function syncStore(db: Db, store: StoreRow) {
   }).eq("id", store.id);
 }
 
+async function syncStores(db: Db) {
+  const stores = await readStores(db);
+  await Promise.all(stores.filter(store => store.is_active).map(store => syncStore(db, store)));
+  return stores;
+}
+
 export async function syncBoard(): Promise<Board> {
   const actor = await requirePageActor(ORDERS_PATH);
-  const stores = await readStores(actor.db);
-  await Promise.all(stores.filter(store => store.is_active).map(store => syncStore(actor.db, store)));
+  await syncStores(actor.db);
   return readBoard(actor.db);
+}
+
+/** Sesli bildirim için eşitler ve bekleyen siparişleri döndürür. */
+export async function watchOrders(): Promise<WaitingOrder[]> {
+  const actor = await requirePageActor(ORDERS_PATH);
+  const names = new Map((await syncStores(actor.db)).map(store => [store.id, store.name]));
+  const { data, error } = await actor.db.from("marketplace_orders").select("id,store_id,order_number")
+    .in("status", ["new", "preparing"]).order("ordered_at", { ascending: false, nullsFirst: false }).limit(300);
+  if (error) throw new Error("Bekleyen siparişler okunamadı.");
+  return (data as Pick<OrderRow, "id" | "store_id" | "order_number">[])
+    .map(row => ({ id: row.id, orderNumber: row.order_number, storeName: names.get(row.store_id) ?? "" }));
 }
 
 // ---------------------------------------------------------------- Sipariş ekranı

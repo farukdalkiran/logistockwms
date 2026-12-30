@@ -79,6 +79,8 @@ export type BoardOrder = {
   labelPrintedAt: string | null;
   lines: BoardLine[];
 };
+/** Site genelindeki sesli bildirimin gördüğü kadarı; müşteri bilgisi içermez. */
+export type WaitingOrder = { id: string; orderNumber: string; storeName: string };
 export type Board = { stores: StoreView[]; orders: BoardOrder[] };
 
 export type PrintableLabel =

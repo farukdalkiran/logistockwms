@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { AlertTriangle, Check, ImageOff, Printer, RefreshCw, Search, X } from "lucide-react";
+import { ChimeControls } from "@/components/providers/MarketplaceAlerts";
 import { printMarketplaceLabel } from "@/app/actions/marketplaces";
 import { EMPTY_FILTERS, filterOrders, isOpen, remaining, tabOf, type Filters, type Tab } from "@/lib/marketplaces/board";
 import { MARKETPLACES, type Board, type BoardLine, type BoardOrder, type PrintableLabel, type StoreView } from "@/lib/marketplaces/types";
@@ -139,6 +140,7 @@ export default function MarketplaceOrders({ initial }: { initial: Board }) {
             <RefreshCw size={15} className={syncing ? "motion-safe:animate-spin" : ""} aria-hidden /> {syncing ? "Yenileniyor" : "Yenile"}
           </button>
           <span className="text-xs font-semibold text-slate-600">{lastSync ? `Son yenileme ${formatClock(lastSync)}. ` : ""}Ekran açıkken dakikada bir yenilenir.</span>
+          <ChimeControls />
         </>}>
         <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
           {board.stores.map(store => (

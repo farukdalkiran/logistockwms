@@ -8,6 +8,7 @@ import { AuthProvider } from "@/components/providers/AuthProvider";
 import { createClient } from "@/lib/supabase/server";
 import { WmsSessionProvider } from "@/components/providers/WmsSessionProvider";
 import { OrderNotificationProvider } from "@/components/providers/OrderNotificationProvider";
+import { MarketplaceAlerts } from "@/components/providers/MarketplaceAlerts";
 import { NoticeCenterProvider } from "@/components/providers/NoticeCenterProvider";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -88,6 +89,7 @@ export default async function RootLayout({
               <OrderNotificationProvider>
                 <Toaster position="top-right" />
                 {children}
+                <MarketplaceAlerts />
               </OrderNotificationProvider>
             </NoticeCenterProvider>
           </WmsSessionProvider>
