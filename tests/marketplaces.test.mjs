@@ -7,6 +7,8 @@ import {
 } from "../lib/marketplaces/clients.ts";
 import { cargoName, EMPTY_FILTERS, filterOrders, remaining, tabOf } from "../lib/marketplaces/board.ts";
 import { allowedAction } from "../lib/marketplaces/decision.ts";
+import { summarizeOrders } from "../lib/marketplaces/home-summary.ts";
+import { claimRing, takeNew } from "../lib/marketplaces/new-orders.ts";
 import { fetchReturns, returnDate, sendReturnAction } from "../lib/marketplaces/returns.ts";
 import { pickList, pickListHtml, totalPieces } from "../lib/marketplaces/picklist.ts";
 import { barcodeSvg, code128, labelHtml } from "../lib/marketplaces/label.ts";
@@ -512,4 +514,32 @@ test("iade onayı kişiye özeldir; yetki uygulamadan verilemez", () => {
   assert.match(sql, /GRANT SELECT ON public\.user_module_grants TO authenticated, service_role;/);
   assert.doesNotMatch(sql, /GRANT (?:ALL|INSERT|UPDATE|DELETE)|FOR (?:ALL|INSERT|UPDATE|DELETE)|SECURITY DEFINER|INSERT INTO public\.user_module_grants/);
   assert.match(sql, /user_id = \(SELECT auth\.uid\(\)\)/);
+});
+
+const memory = () => { const map = new Map(); return { getItem: key => map.get(key) ?? null, setItem: (key, value) => { map.set(key, value); } }; };
+
+test("bildirim yalnızca site açıkken gelen siparişe çıkar ve bir kez çalar", () => {
+  const local = memory();
+  const ids = list => list.map(item => item.id);
+  const orders = (...list) => list.map(id => ({ id }));
+  assert.deepEqual(takeNew(orders("1", "2"), "u", false, local, now), []); // İlk açılış.
+  assert.deepEqual(ids(takeNew(orders("1", "2", "3"), "u", true, local, now + 60_000)), ["3"]);
+  assert.deepEqual(takeNew(orders("1", "2", "3"), "u", true, local, now + 120_000), []);
+  // Sayfa yenilenirse aradaki sipariş kaçmaz; site kapalıyken gelen ise yeni açılışta sessiz kalır ve sonra da bildirilmez.
+  assert.deepEqual(ids(takeNew(orders("3", "4"), "u", false, local, now + 150_000)), ["4"]);
+  const later = now + 3_600_000;
+  assert.deepEqual(takeNew(orders("4", "5"), "u", false, local, later), []);
+  assert.deepEqual(takeNew(orders("5", "6"), "u", false, local, later + 2 * 3_600_000), []);
+  assert.deepEqual(ids(takeNew(orders("5", "6", "7"), "u", true, local, later + 2 * 3_600_000 + 60_000)), ["7"]);
+  assert.deepEqual([claimRing("7", local), claimRing("7", local), claimRing("8", local)], [true, false, true]);
+});
+
+test("anasayfa özeti sipariş ekranındaki sekmelerle aynı sayar", () => {
+  const store = (id, isActive) => ({ id, marketplace: "n11", name: id, logo: null, isActive, lastSyncedAt: null, lastError: null });
+  const at = hours => new Date(now + hours * 3_600_000).toISOString();
+  const row = (store_id, ship_by, prepared_at = null) => ({ store_id, ship_by, prepared_at });
+  const summary = summarizeOrders([store("a", true), store("b", true), store("c", false)],
+    [row("a", at(30)), row("a", at(5)), row("a", at(-1), at(-3)), row("a", null)], now);
+  assert.deepEqual([summary.waiting, summary.prepared, summary.late, summary.soon], [3, 1, 1, 1]);
+  assert.deepEqual(summary.stores.map(item => [item.id, item.waiting, item.nextShipBy]), [["a", 3, at(5)], ["b", 0, null]]);
 });

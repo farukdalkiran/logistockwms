@@ -2,6 +2,7 @@ import "server-only";
 
 import { requirePageActor, type Actor } from "@/lib/auth/page-actor";
 import { assertUuid, cleanText } from "@/lib/auth/rules";
+import { summarizeOrders } from "./home-summary.ts";
 import {
   approveBeymenOrder, fetchBoynerLabel, fetchChangedOrders, fetchLiveOrder, MarketplaceError, verifyCredentials,
 } from "./clients.ts";
@@ -11,7 +12,7 @@ import { allowedAction, decidable } from "./decision.ts";
 import { fetchReturns, sendReturnAction } from "./returns.ts";
 import {
   MARKETPLACES, type Approval, type Board, type BoardOrder, type Credentials, type LabelFormat, type Marketplace,
-  type OrderLine, type OrderStatus, type ReturnAction, type ReturnBoard, type SyncedReturn, type PrintableLabel, type PrintedLabel, type StoreSummary, type StoreView, type WaitingOrder,
+  type HomeSummary, type OrderLine, type OrderStatus, type ReturnAction, type ReturnBoard, type SyncedReturn, type PrintableLabel, type PrintedLabel, type StoreSummary, type StoreView, type WaitingOrder,
 } from "./types.ts";
 
 export const ORDERS_PATH = "/management/marketplaces";
@@ -208,6 +209,17 @@ export async function watchOrders(): Promise<WaitingOrder[]> {
   if (error) throw new Error("Bekleyen siparişler okunamadı.");
   return (data as Pick<OrderRow, "id" | "store_id" | "order_number">[])
     .map(row => ({ id: row.id, orderNumber: row.order_number, storeName: names.get(row.store_id) ?? "" }));
+}
+
+/** Anasayfa paneli yalnızca kayıtlı siparişleri sayar; eşitlemeyi açık olan bildirim yapar. */
+export async function readHomeSummary(): Promise<HomeSummary> {
+  const actor = await requirePageActor(ORDERS_PATH);
+  const [stores, { data, error }] = await Promise.all([
+    readStores(actor.db),
+    actor.db.from("marketplace_orders").select("store_id,ship_by,prepared_at").in("status", ["new", "preparing"]).limit(BOARD_LIMIT),
+  ]);
+  if (error) throw new Error("Bekleyen siparişler okunamadı.");
+  return summarizeOrders(stores.map(toStoreView), data as Pick<OrderRow, "store_id" | "ship_by" | "prepared_at">[]);
 }
 
 // ---------------------------------------------------------------- Sipariş ekranı

@@ -82,6 +82,11 @@ export type BoardOrder = {
 /** Site genelindeki sesli bildirimin gördüğü kadarı; müşteri bilgisi içermez. */
 export type WaitingOrder = { id: string; orderNumber: string; storeName: string };
 export type Board = { stores: StoreView[]; orders: BoardOrder[] };
+/** Anasayfa paneli. late ve soon: kargo süresi geçen ve 24 saatten az kalan, henüz kargolanmamış siparişler. */
+export type HomeSummary = {
+  waiting: number; prepared: number; late: number; soon: number;
+  stores: (Pick<StoreView, "id" | "name" | "logo" | "isActive" | "lastError"> & { waiting: number; nextShipBy: string | null })[];
+};
 
 /** action: karar bekliyor; incoming: yolda; review: ihtilaflı veya incelemede; closed: sonuçlandı. */
 export type ReturnStage = "action" | "incoming" | "review" | "closed";

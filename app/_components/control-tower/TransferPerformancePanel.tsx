@@ -30,7 +30,7 @@ export function TransferPerformancePanel({ t }: { t: ControlTowerMetrics["transf
       eyebrow="Son 30 gün"
       title="Transfer Performansı"
       icon={ArrowRightLeft}
-      className="lg:col-span-5"
+      className="lg:flex-1"
       footer={<>Teslim doğruluğu yalnızca varışta sayımı yapılan transferlerden hesaplanır{t.uncounted > 0 ? ` · ${nf.format(t.uncounted)} transfer sayımsız kapandı` : ""}.</>}
     >
       <div className="px-4 pt-3">

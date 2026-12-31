@@ -5,35 +5,17 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Volume2, VolumeX, X } from "lucide-react";
 import { useWms } from "@/components/providers/WmsSessionProvider";
-import { CHIME_SECONDS, isSoundOn, onSoundChange, playChime, setSoundOn, unlockChime } from "@/lib/marketplaces/chime";
+import { isSoundOn, onSoundChange, playChime, setSoundOn, unlockChime } from "@/lib/marketplaces/chime";
+import { claimRing, takeNew, WATCH_POLL_MS } from "@/lib/marketplaces/new-orders";
 import type { WaitingOrder } from "@/lib/marketplaces/types";
 
-const POLL_MS = 60_000;
 /** Yetkisi olmayan hesap veya kopan oturum için; geçici bir hatada bildirim tümden kapanmaz. */
 const DENIED_MS = 10 * 60_000;
-const MAX_SEEN = 1000;
 const ORDERS_PATH = "/management/marketplaces";
 
-type Message = { type: "new"; orders: WaitingOrder[] } | { type: "rang" } | { type: "dismiss" };
+type Message = { type: "new"; batch: string; orders: WaitingOrder[] } | { type: "rang" } | { type: "dismiss" };
 
 export const useSoundOn = () => useSyncExternalStore(onSoundChange, isSoundOn, () => true);
-
-/** Bu tarayıcıda daha önce görülmeyen siparişler. İlk açılışta mevcut siparişler sessizce görülmüş sayılır. */
-function takeNew(userId: string, orders: WaitingOrder[]): WaitingOrder[] {
-  const key = `wms:marketplaces:seen:${userId}`;
-  try {
-    const stored = localStorage.getItem(key);
-    const seen: string[] = stored ? JSON.parse(stored) : [];
-    const known = new Set(seen);
-    const fresh = orders.filter(order => !known.has(order.id));
-    if (fresh.length > 0 || stored === null) {
-      localStorage.setItem(key, JSON.stringify([...seen, ...fresh.map(order => order.id)].slice(-MAX_SEEN)));
-    }
-    return stored === null ? [] : fresh;
-  } catch {
-    return [];
-  }
-}
 
 /** Sitenin her sayfasında, arka plandaki sekmede de yeni pazaryeri siparişini sesle bildirir. */
 export function MarketplaceAlerts() {
@@ -48,27 +30,29 @@ export function MarketplaceAlerts() {
     const abort = new AbortController();
     const { signal } = abort;
     let timer: number | undefined;
-    let owed = false;
+    let owed: string | null = null;
+    let started = false;
 
-    const ring = async () => {
+    const ring = async (batch: string) => {
       if (!isSoundOn()) return;
-      if (!await unlockChime()) { owed = true; return; }
-      // Birden çok sekme açıksa yalnızca biri çalar.
-      if (!navigator.locks) { await playChime(); return; }
-      await navigator.locks.request("wms-marketplace-chime", { ifAvailable: true }, async lock => {
-        if (!lock || !await playChime()) return;
+      if (!await unlockChime()) { owed = batch; return; }
+      // Birden çok sekme açıksa sıraya girerler; ilki çalar, diğerleri çalındığını görür.
+      const play = async () => {
+        if (!claimRing(batch, localStorage)) return;
+        await playChime();
         channel.current?.postMessage({ type: "rang" } satisfies Message);
-        await new Promise(resolve => setTimeout(resolve, CHIME_SECONDS * 1000));
-      });
+      };
+      if (navigator.locks) await navigator.locks.request("wms-marketplace-chime", play);
+      else await play();
     };
-    const announce = (fresh: WaitingOrder[]) => {
+    const announce = (batch: string, fresh: WaitingOrder[]) => {
       setOrders(current => [...fresh, ...current.filter(order => !fresh.some(item => item.id === order.id))]);
-      void ring();
+      void ring(batch).catch(() => { /* Tarayıcı depolamaya izin vermiyorsa yalnızca kart görünür. */ });
     };
     // Ses izni yokken gelen siparişin sesi ilk dokunuşta çalar.
     const onGesture = () => {
       void unlockChime().then(ready => {
-        if (ready && owed) { owed = false; void ring(); }
+        if (ready && owed) { const batch = owed; owed = null; void ring(batch).catch(() => undefined); }
       });
     };
     window.addEventListener("pointerdown", onGesture, { signal, passive: true });
@@ -77,20 +61,22 @@ export function MarketplaceAlerts() {
     const tabs = "BroadcastChannel" in window ? new BroadcastChannel(`wms-marketplace-alerts:${userId}`) : null;
     channel.current = tabs;
     if (tabs) tabs.onmessage = (event: MessageEvent<Message>) => {
-      if (event.data.type === "new") announce(event.data.orders);
-      else { owed = false; if (event.data.type === "dismiss") setOrders([]); }
+      if (event.data.type === "new") announce(event.data.batch, event.data.orders);
+      else { owed = null; if (event.data.type === "dismiss") setOrders([]); }
     };
 
     const poll = async () => {
-      let wait = POLL_MS;
+      let wait = WATCH_POLL_MS;
       try {
         const response = await fetch("/api/management/marketplaces/watch", { method: "POST", signal });
         if (response.status === 403) wait = DENIED_MS;
         else if (response.ok) {
-          const fresh = takeNew(userId, await response.json() as WaitingOrder[]);
+          const fresh = takeNew(await response.json() as WaitingOrder[], userId, started, localStorage);
+          started = true;
           if (fresh.length > 0) {
-            tabs?.postMessage({ type: "new", orders: fresh } satisfies Message);
-            announce(fresh);
+            const batch = fresh.map(order => order.id).join();
+            tabs?.postMessage({ type: "new", batch, orders: fresh } satisfies Message);
+            announce(batch, fresh);
           }
         }
       } catch { /* Bağlantı koptuysa sonraki turda yeniden denenir. */ }
