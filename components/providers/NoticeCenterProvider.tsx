@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Bell, ChevronRight, Megaphone, RefreshCw, Settings, X } from "lucide-react";
+import { Bell, ChevronRight, Megaphone, RefreshCw, Settings, Square, Volume2, X } from "lucide-react";
 import Link from "next/link";
 import { useWms } from "@/components/providers/WmsSessionProvider";
 import CommunicationCenter from "@/components/providers/CommunicationCenter";
@@ -12,6 +12,9 @@ import { getClientDeviceInfo } from "@/lib/device-identity";
 type NoticeCtx = { isDeveloper: boolean; ticketCount: number; unreadCount: number; openSupport: () => void; openAnnouncements: () => void; };
 const Context = createContext<NoticeCtx | null>(null);
 const dateText = (value: string) => new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", dateStyle: "short", timeStyle: "short" }).format(new Date(value));
+const noticeKey = (a: WmsAnnouncement) => a.id+":"+(a.revision??1);
+const voiceKey = (a: WmsAnnouncement) => "wms-notice-voice:"+noticeKey(a);
+const voicePlayed = (a: WmsAnnouncement) => { try { return localStorage.getItem(voiceKey(a)) !== null; } catch { return false; } };
 export function useNoticeCenter() {
   const value = useContext(Context);
   if (!value) throw new Error("Bildirim merkezi başlatılmadı.");
@@ -37,6 +40,10 @@ export function NoticeCenterProvider({ children }: { children: ReactNode }) {
   const seen = useRef(new Set<string>());
   const audio = useRef<AudioContext|null>(null);
   const pendingSound = useRef(false);
+  const pendingVoice = useRef<WmsAnnouncement|null>(null);
+  const voice = useRef<AudioBufferSourceNode|null>(null);
+  const voiceRequest = useRef(0);
+  const [playing,setPlaying] = useState<string|null>(null);
   const soundRef = useRef(true);
   account.current = userId;
 
@@ -83,18 +90,51 @@ export function NoticeCenterProvider({ children }: { children: ReactNode }) {
       o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t+0.17);
     });
   },[]);
+  const stopVoice = useCallback(() => {
+    voiceRequest.current += 1;
+    pendingVoice.current = null;
+    try { voice.current?.stop(); } catch {}
+    voice.current = null; setPlaying(null);
+  },[]);
+  const playVoice = useCallback(async (a: WmsAnnouncement) => {
+    const ctx = audio.current;
+    if (!ctx || !a.audio_url) return false;
+    stopVoice();
+    const request = voiceRequest.current;
+    setPlaying(a.id);
+    try {
+      const response = await fetch(a.audio_url);
+      if (!response.ok) throw new Error("Duyuru sesi alınamadı.");
+      const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+      if (request !== voiceRequest.current) return true;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer; source.connect(ctx.destination);
+      source.onended = () => { if (voice.current === source) { voice.current = null; setPlaying(null); } };
+      voice.current = source; source.start();
+      return true;
+    } catch { if (request === voiceRequest.current) setPlaying(null); return false; }
+  },[stopVoice]);
+  /** Sesli duyuru her tarayıcıda bir kez kendiliğinden çalar; izin yoksa ilk tıklamayı bekler. */
+  const announce = useCallback((a: WmsAnnouncement) => {
+    if (!soundRef.current) return;
+    if (audio.current?.state !== "running") { pendingVoice.current = a; return; }
+    pendingVoice.current = null;
+    const key = voiceKey(a);
+    try { if (localStorage.getItem(key)) return; localStorage.setItem(key,"1"); } catch {}
+    void playVoice(a).then(ok => { if (!ok) { try { localStorage.removeItem(key); } catch {} chime(); } });
+  },[playVoice,chime]);
   useEffect(() => {
     if (!userId) return;
     const unlock = () => {
       try {
         if (!audio.current) audio.current = new AudioContext();
-        void audio.current.resume().then(() => { if (pendingSound.current) chime(); }).catch(()=>{});
+        void audio.current.resume().then(() => { if (pendingVoice.current) announce(pendingVoice.current); if (pendingSound.current) chime(); }).catch(()=>{});
       } catch {}
     };
     window.addEventListener("pointerdown",unlock,{passive:true});
     window.addEventListener("keydown",unlock);
-    return () => { window.removeEventListener("pointerdown",unlock); window.removeEventListener("keydown",unlock); const ctx=audio.current; audio.current=null; if(ctx) void ctx.close().catch(()=>{}); };
-  },[userId,chime]);
+    return () => { window.removeEventListener("pointerdown",unlock); window.removeEventListener("keydown",unlock); stopVoice(); const ctx=audio.current; audio.current=null; if(ctx) void ctx.close().catch(()=>{}); };
+  },[userId,chime,announce,stopVoice]);
 
   const load = useCallback(async (force = false) => {
     if (!userId || running.current || (!force && Date.now()-lastFetch.current<5*60*1000)) return;
@@ -105,13 +145,14 @@ export function NoticeCenterProvider({ children }: { children: ReactNode }) {
       if(!result.ok){setError(result.error);return;}
       const d=result.data, now=Date.now();
       const current=d.announcements.filter(a=>a.is_active&&!a.deleted_at&&Date.parse(a.published_at)<=now&&(!a.expires_at||Date.parse(a.expires_at)>now)&&(d.developer||!a.target_user_id||a.target_user_id===userId));
-      const keys=current.filter(a=>d.unreadIds.includes(a.id)).map(a=>a.id+":"+(a.revision??1));
-      if(keys.some(key=>!seen.current.has(key))) chime();
-      keys.forEach(key=>seen.current.add(key));
+      const fresh=current.filter(a=>d.unreadIds.includes(a.id)&&!seen.current.has(noticeKey(a)));
+      const spoken=fresh.find(a=>a.audio_url&&!voicePlayed(a));
+      if(spoken) announce(spoken); else if(fresh.length) chime();
+      fresh.forEach(a=>seen.current.add(noticeKey(a)));
       setDeveloper(d.developer);setAnnouncements(current);setUnreadIds(d.unreadIds);setTicketCount(d.openTicketCount);setError("");
     } catch { if(account.current===userId)setError("Bildirimler yüklenemedi."); }
     finally {running.current=false;setLoading(false);}
-  },[userId,chime]);
+  },[userId,chime,announce]);
   useEffect(()=>{
     lastFetch.current=0;seen.current.clear();pendingSound.current=false;
     setAnnouncements([]);setUnreadIds([]);setTicketCount(0);setDeveloper(false);setOpen(false);setPopup(null);setSupport(false);
@@ -127,7 +168,7 @@ export function NoticeCenterProvider({ children }: { children: ReactNode }) {
   },[userId,load]);
   const openSupport=useCallback(()=>{setOpen(false);setPopup(null);setSupport(true);},[]);
   const openAnnouncements=useCallback(()=>{setSupport(false);setOpen(true);void load(true);},[load]);
-  const toggleSound=()=>{const next=!sound;soundRef.current=next;setSound(next);if(!next)pendingSound.current=false;try{localStorage.setItem("wms-notice-sound",next?"on":"off");}catch{}};
+  const toggleSound=()=>{const next=!sound;soundRef.current=next;setSound(next);if(!next){pendingSound.current=false;stopVoice();}try{localStorage.setItem("wms-notice-sound",next?"on":"off");}catch{}};
   const mark=async()=>{
     if(!popup || !userId)return;
     const id=popup.id;
@@ -160,7 +201,7 @@ export function NoticeCenterProvider({ children }: { children: ReactNode }) {
         </div>
         <footer className="flex items-center justify-between gap-2 border-t bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-600"><button type="button" onClick={toggleSound} aria-pressed={sound}>Ses: {sound?"Açık":"Kapalı"}</button>{developer&&<Link href="/management/announcements" onClick={()=>setOpen(false)} className="flex items-center gap-1 text-[#dc3545]"><Settings size={13}/> Duyuru yönetimi</Link>}</footer>
       </section>}
-      {popup&&<div className="fixed inset-0 z-[12000] flex items-center justify-center bg-slate-950/70 p-3" onClick={()=>setPopup(null)}><section role="dialog" aria-modal="true" aria-label={popup.title} onClick={e=>e.stopPropagation()} className="w-full max-w-2xl overflow-hidden rounded-md border border-slate-700 bg-white shadow-2xl"><header className="flex items-center justify-between border-l-4 border-[#dc3545] bg-[#101b2f] px-5 py-4 text-white"><span className="flex items-center gap-2 text-sm font-bold"><Megaphone size={18}/> LogiStock Duyuru</span><button type="button" aria-label="Kapat" onClick={()=>setPopup(null)}><X size={20}/></button></header><div className="max-h-[65dvh] overflow-y-auto p-5"><h2 className="text-lg font-black text-slate-900">{popup.title}</h2><p className="mt-1 text-xs text-slate-500">{dateText(popup.published_at)}</p>{popup.image_url&&<img src={popup.image_url} alt="Duyuru görseli" className="mt-4 h-64 sm:h-80 w-full object-cover object-center"/>}<p className="mt-4 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{popup.body}</p>{error&&<p className="mt-3 text-xs text-red-700">{error}</p>}</div><footer className="flex justify-end border-t bg-slate-50 p-3"><button type="button" onClick={()=>void mark()} className="rounded bg-[#dc3545] px-4 py-2 text-xs font-bold text-white">{unreadIds.includes(popup.id)?"Okudum":"Kapat"}</button></footer></section></div>}
+      {popup&&<div className="fixed inset-0 z-[12000] flex items-center justify-center bg-slate-950/70 p-3" onClick={()=>setPopup(null)}><section role="dialog" aria-modal="true" aria-label={popup.title} onClick={e=>e.stopPropagation()} className="w-full max-w-2xl overflow-hidden rounded-md border border-slate-700 bg-white shadow-2xl"><header className="flex items-center justify-between border-l-4 border-[#dc3545] bg-[#101b2f] px-5 py-4 text-white"><span className="flex items-center gap-2 text-sm font-bold"><Megaphone size={18}/> LogiStock Duyuru</span><button type="button" aria-label="Kapat" onClick={()=>setPopup(null)}><X size={20}/></button></header><div className="max-h-[65dvh] overflow-y-auto p-5"><h2 className="text-lg font-black text-slate-900">{popup.title}</h2><p className="mt-1 text-xs text-slate-500">{dateText(popup.published_at)}</p>{popup.image_url&&<img src={popup.image_url} alt="Duyuru görseli" className="mt-4 h-64 sm:h-80 w-full object-cover object-center"/>}{popup.audio_url&&<button type="button" onClick={()=>{if(playing===popup.id)stopVoice();else void playVoice(popup).then(ok=>{if(!ok)setError("Duyuru sesi çalınamadı.");});}} className="mt-4 inline-flex items-center gap-2 rounded border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">{playing===popup.id?<><Square size={14}/> Sesi durdur</>:<><Volume2 size={14}/> Sesli dinle</>}</button>}<p className="mt-4 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{popup.body}</p>{error&&<p className="mt-3 text-xs text-red-700">{error}</p>}</div><footer className="flex justify-end border-t bg-slate-50 p-3"><button type="button" onClick={()=>void mark()} className="rounded bg-[#dc3545] px-4 py-2 text-xs font-bold text-white">{unreadIds.includes(popup.id)?"Okudum":"Kapat"}</button></footer></section></div>}
       {support&&<CommunicationCenter initialTab="support" onClose={()=>setSupport(false)} onChanged={()=>void load(true)}/>}
     </>}
   </Context.Provider>;

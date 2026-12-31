@@ -28,6 +28,7 @@ export type WmsAnnouncement = {
   title: string;
   body: string;
   image_url: string | null;
+  audio_url?: string | null;
   target_branch_id: string | null;
   target_user_id?: string | null;
   target_branch_ids?: string[] | null;
@@ -73,6 +74,22 @@ function message(error: unknown) {
   return error instanceof Error ? error.message : "İşlem gerçekleştirilemedi.";
 }
 
+/** Sesli duyurular: özel "img" deposunda announcement-audio/{duyuru kimliği}.wav dosyası olan duyurular. */
+const AUDIO_FOLDER = "announcement-audio";
+async function announcementAudio(db: ReturnType<typeof adminDb>, ids: string[]) {
+  const urls = new Map<string, string>();
+  if (!ids.length) return urls;
+  // Ses alınamazsa duyuru sessiz gösterilir.
+  const { data: files } = await db.storage.from("img").list(AUDIO_FOLDER, { limit: 1000 });
+  const paths = (files ?? []).filter(f => ids.includes(f.name.replace(/\.wav$/, ""))).map(f => `${AUDIO_FOLDER}/${f.name}`);
+  if (!paths.length) return urls;
+  const { data: signed } = await db.storage.from("img").createSignedUrls(paths, 3600);
+  for (const row of signed ?? []) {
+    if (row.path && row.signedUrl) urls.set(row.path.slice(AUDIO_FOLDER.length + 1).replace(/\.wav$/, ""), row.signedUrl);
+  }
+  return urls;
+}
+
 export async function getNoticeCenterSnapshot(): Promise<Result<{
   developer: boolean;
   announcements: WmsAnnouncement[];
@@ -110,7 +127,7 @@ export async function getNoticeCenterSnapshot(): Promise<Result<{
       (!a.expires_at || Date.parse(a.expires_at) > Date.now()) && isTargeted(a)
     );
     const ids = current.map(a => a.id);
-    const [readResult, ticketsResult] = await Promise.all([
+    const [readResult, ticketsResult, audioUrls] = await Promise.all([
       ids.length
         ? ctx.db.from("wms_announcement_reads")
           .select("announcement_id,revision")
@@ -120,6 +137,7 @@ export async function getNoticeCenterSnapshot(): Promise<Result<{
         ? ctx.db.from("wms_support_tickets").select("id", { count: "exact", head: true })
           .neq("status", "COMPLETED").is("archived_at", null)
         : Promise.resolve({ count: 0, error: null }),
+      announcementAudio(ctx.db, ids),
     ]);
     if (readResult.error || ticketsResult.error) throw new Error("Bildirim sayacı yüklenemedi.");
     const versions = new Map<string, number>();
@@ -150,7 +168,8 @@ export async function getNoticeCenterSnapshot(): Promise<Result<{
       ok: true,
       data: {
         developer: ctx.isDeveloper,
-        announcements: await Promise.all(visible.map(async a => {
+        announcements: await Promise.all(visible.map(async row => {
+          const a = { ...row, audio_url: audioUrls.get(row.id) ?? null };
           if (a.image_url !== 'storage:img/emreduyuru.jpeg') return a;
           const { data } = await ctx.db.storage.from('img').createSignedUrl('emreduyuru.jpeg', 3600);
           return { ...a, image_url: data?.signedUrl ?? null };
