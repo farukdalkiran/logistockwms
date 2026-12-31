@@ -2,20 +2,23 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, ShoppingBag, Store } from "lucide-react";
+import { AlertOctagon, CheckCircle2, ChevronRight, Package, ShoppingBag, Store, Timer, Truck, type LucideIcon } from "lucide-react";
 import { remaining } from "@/lib/marketplaces/board";
 import type { HomeSummary } from "@/lib/marketplaces/types";
 import { Panel, nf } from "./Panel";
 
 const POLL_MS = 60_000;
 const ORDERS_PATH = "/management/marketplaces";
+/** Mağaza satırında sipariş başına bir kutu; fazlası sayıdan okunur. */
+const MAX_BLOCKS = 12;
 
 function storeNote(store: HomeSummary["stores"][number], now: number) {
-  if (store.lastError) return { text: "Son yenileme başarısız", late: true };
-  if (store.waiting === 0) return { text: "Bekleyen yok", late: false };
-  if (!store.nextShipBy) return { text: "Kargo süresi bildirilmedi", late: false };
+  if (store.lastError) return { text: "Son yenileme başarısız", color: "text-red-700" };
+  if (store.waiting === 0) return { text: "Bekleyen yok", color: "text-emerald-700" };
+  if (!store.nextShipBy) return { text: "Kargo süresi bildirilmedi", color: "text-orange-700" };
   const left = remaining(store.nextShipBy, now);
-  return left.level === "late" ? { text: `${left.text} gecikti`, late: true } : { text: `İlk kargoya ${left.text}`, late: left.level === "soon" };
+  if (left.level === "late") return { text: `${left.text} gecikti`, color: "text-red-700" };
+  return { text: `İlk kargoya ${left.text}`, color: left.level === "soon" ? "text-red-700" : left.level === "day" ? "text-purple-700" : "text-blue-700" };
 }
 
 /** Bekleyen pazaryeri siparişleri. Sipariş sayfasına yetkisi olmayan hesapta hiç görünmez. */
@@ -46,11 +49,13 @@ export function MarketplacePanel() {
 
   if (denied || (!state && !failed)) return null;
   const summary = state?.summary;
-  const figures: [string, number, string][] = summary ? [
-    ["Bekleyen", summary.waiting, "text-slate-900"],
-    ["Hazırlandı", summary.prepared, "text-slate-900"],
-    ["24 saatten az", summary.soon, summary.soon > 0 ? "text-amber-700" : "text-slate-900"],
-    ["Süresi geçen", summary.late, summary.late > 0 ? "text-[#dc3545]" : "text-slate-900"],
+  const figures: { label: string; value: number; icon: LucideIcon; text: string }[] = summary ? [
+    { label: "Bekliyor", value: summary.waiting, icon: Package, text: "text-orange-700" },
+    { label: "Hazırlandı", value: summary.prepared, icon: Truck, text: "text-blue-700" },
+    { label: "24 saatten az", value: summary.soon, icon: Timer, text: "text-purple-700" },
+    summary.late > 0
+      ? { label: "Süresi geçen", value: summary.late, icon: AlertOctagon, text: "text-red-700" }
+      : { label: "Süresi geçen", value: 0, icon: CheckCircle2, text: "text-emerald-700" },
   ] : [];
 
   return (
@@ -59,9 +64,10 @@ export function MarketplacePanel() {
       eyebrow="Canlı izleme"
       title="Pazaryeri Siparişleri"
       icon={ShoppingBag}
+      accent="orange"
       className="lg:w-5/12 lg:shrink-0"
       actions={
-        <Link href={ORDERS_PATH} className="inline-flex items-center gap-1 rounded border border-slate-200 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50">
+        <Link href={ORDERS_PATH} className="inline-flex items-center gap-1 rounded bg-[#dc3545] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#bb2d3b]">
           Siparişleri aç <ChevronRight size={13} aria-hidden="true" />
         </Link>
       }
@@ -73,31 +79,38 @@ export function MarketplacePanel() {
       )}
       {summary && state && (
         <>
-          <dl className="grid grid-cols-4 gap-px border-b border-slate-100 bg-slate-100">
-            {figures.map(([label, value, color]) => (
-              <div key={label} className="bg-white px-3 py-2.5 sm:px-4">
-                <dt className="text-[10px] font-bold text-slate-500">{label}</dt>
-                <dd className={`font-mono text-xl font-bold leading-tight tabular-nums ${color}`}>{nf.format(value)}</dd>
+          <dl className="grid grid-cols-2 gap-px border-b border-slate-200 bg-slate-200 sm:grid-cols-4">
+            {figures.map(({ label, value, icon: Icon, text }) => (
+              <div key={label} className="flex flex-col-reverse items-center bg-white px-2 py-3.5">
+                <dt className={`mt-1 flex items-center gap-1 whitespace-nowrap text-[11px] font-bold ${text}`}><Icon size={13} aria-hidden="true" /> {label}</dt>
+                <dd className={`font-mono text-3xl font-black leading-none tabular-nums ${text}`}>{nf.format(value)}</dd>
               </div>
             ))}
           </dl>
           {summary.stores.length === 0 ? (
-            <p className="px-4 py-4 text-center text-xs font-semibold text-slate-500">Bağlı mağaza yok.</p>
+            <p className="px-4 py-4 text-center text-xs font-semibold text-orange-800">Bağlı mağaza yok.</p>
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-slate-200">
               {summary.stores.map((store) => {
                 const note = storeNote(store, state.at);
                 return (
-                  <li key={store.id} className="flex items-center gap-2.5 px-4 py-2.5">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded border border-slate-200 bg-white">
+                  <li key={store.id} className="flex items-center gap-3 px-4 py-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white">
                       {store.logo
                         // eslint-disable-next-line @next/next/no-img-element -- veritabanından gelen küçük data: görseli
                         ? <img src={store.logo} alt="" className="h-full w-full object-contain p-0.5" />
-                        : <Store size={14} className="text-slate-400" aria-hidden="true" />}
+                        : <Store size={18} className="text-orange-500" aria-hidden="true" />}
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-slate-800">{store.name}</span>
-                    <span className={`shrink-0 text-[11px] font-semibold ${note.late ? "text-[#dc3545]" : "text-slate-500"}`}>{note.text}</span>
-                    <b className="w-8 shrink-0 text-right font-mono text-sm tabular-nums text-slate-900">{nf.format(store.waiting)}</b>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-bold text-slate-900">{store.name}</span>
+                      <span className={`block text-[11px] font-semibold ${note.color}`}>{note.text}</span>
+                    </span>
+                    <span className="hidden gap-[3px] sm:flex" aria-hidden="true">
+                      {Array.from({ length: Math.min(store.waiting, MAX_BLOCKS) }, (_, index) => <span key={index} className="h-5 w-2 rounded-sm bg-orange-500" />)}
+                    </span>
+                    <b className={`min-w-7 shrink-0 text-right font-mono text-xl font-black tabular-nums ${store.waiting > 0 ? "text-orange-700" : "text-emerald-700"}`}>
+                      <span className="sr-only">Bekleyen sipariş: </span>{nf.format(store.waiting)}
+                    </b>
                   </li>
                 );
               })}

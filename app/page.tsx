@@ -27,7 +27,6 @@ import { MissingPartsSummarySection } from "./_components/MissingPartsSummarySec
 import { KpiStrip } from "./_components/control-tower/KpiStrip";
 import { ThroughputPanel } from "./_components/control-tower/ThroughputPanel";
 import { ExceptionsPanel, buildExceptions } from "./_components/control-tower/ExceptionsPanel";
-import { TransferPerformancePanel } from "./_components/control-tower/TransferPerformancePanel";
 import type { ControlTowerMetrics } from "@/lib/dashboard/control-tower";
 import { MarketplacePanel } from "./_components/control-tower/MarketplacePanel";
 import { useWms } from "@/components/providers/WmsSessionProvider";
@@ -226,16 +225,13 @@ export default function ManagementDashboard() {
           <>
             <KpiStrip m={ct} activeEmployees={data?.kpis.employees ?? 0} />
 
-            <div className="grid w-full grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
-              <ThroughputPanel days={ct.throughput} />
+            {/* Pazaryeri yetkisi olmayan hesapta sipariş paneli görünmez, istisnalar satırı doldurur. */}
+            <div className="flex w-full flex-col items-stretch gap-4 lg:flex-row">
+              <MarketplacePanel />
               <ExceptionsPanel items={exceptions} />
             </div>
 
-            {/* Pazaryeri yetkisi olmayan hesapta panel görünmez, transfer paneli satırı doldurur. */}
-            <div className="flex w-full flex-col items-stretch gap-4 lg:flex-row">
-              <MarketplacePanel />
-              <TransferPerformancePanel t={ct.transfers30} />
-            </div>
+            <ThroughputPanel days={ct.throughput} />
           </>
         )}
 

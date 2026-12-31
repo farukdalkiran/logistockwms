@@ -30,7 +30,6 @@ export function ThroughputPanel({ days }: { days: ThroughputDay[] }) {
       eyebrow={`Son ${days.length} gün · TR saati`}
       title="Operasyon Akışı"
       icon={BarChart3}
-      className="lg:col-span-8"
       actions={
         <button
           type="button"
