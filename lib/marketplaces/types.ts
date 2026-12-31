@@ -3,7 +3,7 @@
 export const MARKETPLACES = {
   boyner: {
     label: "Boyner",
-    formats: { sticker: "10x15 Zebra", a4: "A4", pdf: "Boyner PDF", zpl: "Boyner ZPL" },
+    formats: { sticker: "10x15 Zebra", a4: "A4" },
     fields: { sellerId: "Satıcı ID", apiKey: "API Key", apiSecret: "API Secret Key" },
   },
   n11: {
@@ -23,7 +23,7 @@ export const MARKETPLACES = {
 }>;
 
 export type Marketplace = "boyner" | "n11" | "beymen";
-export type LabelFormat = "pdf" | "zpl" | "sticker" | "a4";
+export type LabelFormat = "sticker" | "a4";
 export type Credentials = { sellerId?: string; apiKey: string; apiSecret: string };
 export type OrderStatus = "new" | "preparing" | "shipped" | "delivered" | "cancelled" | "awaiting" | "other";
 
@@ -109,9 +109,4 @@ export type ReturnBoard = { returns: BoardReturn[]; failures: { storeId: string;
 
 /** approved: şimdi onaylandı; failed: onay gönderilemedi; manual: panelden onaylanmalı; none: zaten onaylı. */
 export type Approval = "approved" | "failed" | "manual" | "none";
-export type PrintedLabel = { label: PrintableLabel; approval: Approval };
-
-export type PrintableLabel =
-  | { kind: "html"; html: string }
-  | { kind: "pdf"; base64: string }
-  | { kind: "zpl"; text: string; fileName: string };
+export type PrintedLabel = { html: string; approval: Approval };

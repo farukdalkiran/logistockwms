@@ -6,7 +6,7 @@ import { AlertTriangle, Check, ClipboardList, ImageOff, Printer, RefreshCw, Sear
 import { ChimeControls } from "@/components/providers/MarketplaceAlerts";
 import { printMarketplaceLabel } from "@/app/actions/marketplaces";
 import { EMPTY_FILTERS, filterOrders, isOpen, remaining, tabOf, type Filters, type Tab } from "@/lib/marketplaces/board";
-import { MARKETPLACES, type Board, type BoardLine, type BoardOrder, type PrintableLabel, type StoreView } from "@/lib/marketplaces/types";
+import { MARKETPLACES, type Board, type BoardLine, type BoardOrder, type StoreView } from "@/lib/marketplaces/types";
 import { BrandPanel, StoreBrick } from "./BrandPanel";
 import { Choice, controlClass, Field, secondaryClass, timeFormat } from "./controls";
 import PickListDialog from "./PickListDialog";
@@ -38,23 +38,10 @@ function nearestText(orders: BoardOrder[], now: number | null) {
   return left.level === "late" ? `En eskisi ${left.text} gecikti` : `İlk kargoya ${left.text}`;
 }
 
-/** Tıklama anında açılan pencereye etiketi yerleştirir. ZPL yazıcı dosyası olarak iner. */
-function showLabel(target: Window | null, label: PrintableLabel) {
-  if (label.kind === "zpl") {
-    const url = URL.createObjectURL(new Blob([label.text], { type: "text/plain" }));
-    const link = Object.assign(document.createElement("a"), { href: url, download: label.fileName });
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    return;
-  }
-  if (!target) return;
-  if (label.kind === "pdf") {
-    const bytes = Uint8Array.from(atob(label.base64), char => char.charCodeAt(0));
-    target.location.href = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-    return;
-  }
+/** Tıklama anında açılan pencereye etiketi yerleştirir. */
+function showLabel(target: Window, html: string) {
   target.document.open();
-  target.document.write(label.html);
+  target.document.write(html);
   target.document.close();
   target.focus();
   setTimeout(() => target.print(), 250);
@@ -118,20 +105,20 @@ export default function MarketplaceOrders({ initial }: { initial: Board }) {
 
   async function print(order: BoardOrder, format: string) {
     // Pencere tıklama anında açılmazsa tarayıcı engeller.
-    const target = format === "zpl" ? null : window.open("", "_blank", "width=820,height=900");
-    if (format !== "zpl" && !target) { toast.error("Tarayıcı etiket penceresini engelledi. Bu site için açılır pencerelere izin verin."); return; }
-    target?.document.write("<p style='font:16px Arial;padding:24px'>Etiket hazırlanıyor…</p>");
+    const target = window.open("", "_blank", "width=820,height=900");
+    if (!target) { toast.error("Tarayıcı etiket penceresini engelledi. Bu site için açılır pencerelere izin verin."); return; }
+    target.document.write("<p style='font:16px Arial;padding:24px'>Etiket hazırlanıyor…</p>");
     setBusy(order.id);
     const result = await printMarketplaceLabel(order.id, format).catch(() => ({ ok: false as const, error: "Etiket alınamadı." }));
     setBusy("");
     if (!result.ok) {
-      target?.close();
+      target.close();
       toast.error(result.error, { duration: 8000 });
       void sync();
       return;
     }
-    const { label, approval } = result.data;
-    showLabel(target, label);
+    const { html, approval } = result.data;
+    showLabel(target, html);
     const market = MARKETPLACES[stores.get(order.storeId)?.marketplace ?? "beymen"].label;
     if (approval === "approved") toast.success(`${order.orderNumber} ${market} üzerinde onaylandı, Hazırlandı sekmesine taşındı.`, { duration: 6000 });
     if (approval === "none" && !order.labelPrintedAt) toast.success(`${order.orderNumber} Hazırlandı sekmesine taşındı.`, { duration: 6000 });

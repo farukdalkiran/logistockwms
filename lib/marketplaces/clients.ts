@@ -2,8 +2,8 @@
  * Boyner, n11 ve Beymen istemcileri.
  *
  * Bu anahtarlar pazaryerinde her işlemi yapabildiği için kısıt burada kurulur:
- * yalnızca sabit adreslere, yalnızca okuma isteği gider. Tek istisna Boyner'in kendi
- * kargo etiketini üretmesidir. İadede yalnızca onay ve teslim alma vardır.
+ * yalnızca sabit adreslere, yalnızca okuma isteği gider. Tek istisna Beymen ve Boyner
+ * siparişini işleme almaktır. İadede yalnızca onay ve teslim alma vardır.
  * İptal, iade reddi, fiyat ve stok uçları bilerek yoktur.
  *
  * Ortam değişkeni, veritabanı ve yetki bilmez; bkz. server.ts.
@@ -16,7 +16,6 @@ const ORIGINS: Record<Marketplace, string> = {
   beymen: "https://partner-api.beymen.com",
 };
 const LABELS: Record<Marketplace, string> = { boyner: "Boyner", n11: "n11", beymen: "Beymen" };
-const BOYNER_CREATE_LABEL = "/sapigw/label/create-common-label";
 /** İadede yapılabilen işlemlerin tamamı: onay ve Beymen'de teslim alma. Ret, itiraz ve erteleme yoktur. */
 const RETURN_WRITES: Partial<Record<Marketplace, { method: string; paths: Partial<Record<ReturnAction, RegExp>> }>> = {
   beymen: { method: "PATCH", paths: { approve: /^\/claims\/[\w-]+\/approve$/, receive: /^\/claims\/[\w-]+\/receive$/ } },
@@ -24,7 +23,11 @@ const RETURN_WRITES: Partial<Record<Marketplace, { method: string; paths: Partia
 };
 /** n11'in iade servisi tek adrestedir; işlemi gövde belirler. */
 export const N11_RETURNS_PATH = "/ws/returnService/";
-const BEYMEN_APPROVE = /^\/orders\/[\w-]+\/status\/picking$/;
+/** Siparişi "hazırlanıyor" yapan tek adresler; başka durum bildirilemez. */
+const APPROVE_PATHS: Partial<Record<Marketplace, RegExp>> = {
+  beymen: /^\/orders\/[\w-]+\/status\/picking$/,
+  boyner: /^\/sapigw\/suppliers\/\d+\/shipment-packages\/\d+\/status\/Picking$/,
+};
 
 const TIMEOUT_MS = 15_000;
 const MAX_PAGES = 30;
@@ -104,11 +107,11 @@ export async function send(
       throw new MarketplaceError("Bu işleme izin verilmiyor.");
     }
   }
-  // Bunun dışında yazma yalnızca Beymen sipariş onayı ve Boyner etiket üretimi içindir; başka hiçbir yol değişiklik gönderemez.
-  if (approve && (body || marketplace !== "beymen" || !BEYMEN_APPROVE.test(url.pathname))) {
+  // Bunun dışında yazma yalnızca Beymen ve Boyner sipariş onayı içindir; başka hiçbir yol değişiklik gönderemez.
+  if (approve && (body || !APPROVE_PATHS[marketplace]?.test(url.pathname))) {
     throw new MarketplaceError("Bu işleme izin verilmiyor.");
   }
-  if (body && !returnWrite && !(marketplace === "boyner" && url.pathname === BOYNER_CREATE_LABEL)) {
+  if (body && !returnWrite) {
     throw new MarketplaceError("Bu işleme izin verilmiyor.");
   }
   let response: Response;
@@ -186,7 +189,8 @@ const ADAPTERS: Record<Marketplace, Adapter> = {
           raw_status: asText(raw.shipmentPackageStatus || raw.status, 60),
           customer: asText(address.fullName || raw.customerFullName),
           cargo_provider: asText(raw.cargoProviderName, 80),
-          cargo_code: asText(raw.cargoSenderNumber || raw.cargoTrackingNumber, 80),
+          // Takip numarası ancak kargoya verilince gelir; o ana kadar etiket servisinin de istediği paket numarası kullanılır (31.12.2026).
+          cargo_code: asText(raw.cargoSenderNumber || raw.cargoTrackingNumber || raw.packageNumber, 80),
           ordered_at: toIsoDate(raw.orderDate), ship_by: toIsoDate(raw.agreedDeliveryDate),
           total: asNumber(raw.totalPrice), currency: asCurrency(raw.currencyCode),
           lines: asList(raw.lines).map((line): OrderLine => ({
@@ -356,42 +360,11 @@ export async function approveBeymenOrder(credentials: Credentials, externalId: s
   if (!response.ok) throw new MarketplaceError(`Beymen siparişi onaylamadı (kod ${response.status}).`);
 }
 
-export type BoynerLabel = { kind: "pdf"; base64: string } | { kind: "zpl"; text: string };
-
-/** Yanıt ham dosya, metin, JSON metni veya base64 olabilir; içerik imzasından tanınır. */
-export function parseBoynerLabel(bytes: Buffer): BoynerLabel | null {
-  const detect = (data: Buffer): BoynerLabel | null => {
-    if (data.subarray(0, 5).toString("latin1") === "%PDF-") return { kind: "pdf", base64: data.toString("base64") };
-    const text = data.toString("utf8").trim();
-    return text.startsWith("^XA") || text.startsWith("CT~~") ? { kind: "zpl", text } : null;
-  };
-  const direct = detect(bytes);
-  if (direct) return direct;
-  let value: unknown = bytes.toString("utf8").trim();
-  try { value = JSON.parse(value as string); } catch { /* Düz metin olarak denenir. */ }
-  const candidates = typeof value === "string" ? [value] : Object.values(asObject(value)).filter(item => typeof item === "string");
-  for (const candidate of candidates as string[]) {
-    const found = detect(Buffer.from(candidate)) ?? detect(Buffer.from(candidate, "base64"));
-    if (found) return found;
-  }
-  return null;
-}
-
-/** Boyner'in kendi etiketi: önce var olan okunur, yoksa bir kez ürettirilir. */
-export async function fetchBoynerLabel(
-  credentials: Credentials, deliveryCode: string, kind: "pdf" | "zpl", request: Fetch = fetch,
-): Promise<BoynerLabel> {
-  const format = kind === "zpl" ? 1 : 0;
-  const existing = await send("boyner", credentials,
-    endpoint("boyner", credentials, "/sapigw/label/get", { deliveryCode, format }), request);
-  if (existing.status >= 500) throw new MarketplaceError(`Boyner etiketi vermedi (kod ${existing.status}).`);
-  let label = existing.ok ? parseBoynerLabel(Buffer.from(await existing.arrayBuffer())) : null;
-  if (!label) {
-    const created = await send("boyner", credentials,
-      endpoint("boyner", credentials, BOYNER_CREATE_LABEL), request, { body: { format, pieceCount: 1, deliveryCode } });
-    if (!created.ok) throw new MarketplaceError(`Boyner etiketi oluşturamadı (kod ${created.status}).`);
-    label = parseBoynerLabel(Buffer.from(await created.arrayBuffer()));
-  }
-  if (!label || label.kind !== kind) throw new MarketplaceError("Boyner istenen biçimde etiket döndürmedi.");
-  return label;
+/** Boyner'de paketi "Picking" yapar. Geri alma işlemi belgede yoktur. */
+export async function approveBoynerOrder(credentials: Credentials, packageId: string, request: Fetch = fetch) {
+  if (!/^\d+$/.test(packageId)) throw new MarketplaceError("Bu işleme izin verilmiyor.");
+  const response = await send("boyner", credentials,
+    endpoint("boyner", credentials, `/sapigw/suppliers/${credentials.sellerId}/shipment-packages/${packageId}/status/Picking`),
+    request, { approve: true });
+  if (!response.ok) throw new MarketplaceError(`Boyner siparişi işleme almadı (kod ${response.status}).`);
 }

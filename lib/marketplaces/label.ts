@@ -43,6 +43,8 @@ export function barcodeSvg(text: string, maxWidthMm = 92): string {
   return `<svg class="barcode" style="width:${modules * dots * DOT_MM}mm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${modules} 40" preserveAspectRatio="none" shape-rendering="crispEdges"><path d="${path}"/></svg>`;
 }
 
+// Arka arkaya basımda kâğıt 1-2 mm kayabildiği için Zebra etiketinde başlığın üstünde 2 mm boşluk bırakılır.
+
 /** Zebra etiketinde sabit bölümlerden sonra ad, adres, gönderen ve ürün satırlarına kalan yükseklik. */
 const ROOM_MM = 54;
 
@@ -120,7 +122,7 @@ export function labelHtml(input: LabelInput): string {
 ${sticker ? "" : "@page:first{margin-top:0}"}
 *{box-sizing:border-box;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 body{margin:0;font-family:Arial,Helvetica,sans-serif;font-size:10pt;line-height:1.25;color:#000;background:#fff}
-main{${sticker ? "width:100mm;height:149mm;padding-bottom:5mm;display:flex;flex-direction:column;overflow:hidden" : "width:210mm"}}
+main{${sticker ? "width:100mm;height:149mm;padding:2mm 0 3mm;display:flex;flex-direction:column;overflow:hidden" : "width:210mm"}}
 header{flex:none;background:#000;color:#fff;text-align:center;padding:6mm 0 3mm;font-family:Georgia,"Times New Roman",serif;line-height:1.15}
 header b{display:block;font-size:15pt;letter-spacing:1.3mm;padding-left:1.3mm}header span{display:block;font-size:8.5pt;font-weight:700}
 header svg{display:block;overflow:visible;height:auto;margin:auto;width:${input.marketplace === "n11" ? 27 : 42}mm}

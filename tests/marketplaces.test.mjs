@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import {
-  approveBeymenOrder, endpoint, fetchBoynerLabel, N11_RETURNS_PATH, send, fetchChangedOrders, fetchLiveOrder, MarketplaceError, MAX_WINDOW_MS, parseBoynerLabel,
+  approveBeymenOrder, approveBoynerOrder, endpoint, N11_RETURNS_PATH, send, fetchChangedOrders, fetchLiveOrder, MarketplaceError, MAX_WINDOW_MS,
   toIsoDate, verifyCredentials,
 } from "../lib/marketplaces/clients.ts";
 import { cargoName, EMPTY_FILTERS, filterOrders, remaining, tabOf } from "../lib/marketplaces/board.ts";
@@ -307,22 +307,21 @@ test("toplama listesi aynı ürünü birleştirir, iptali ve kapanan siparişi s
   assert.match(html, /2 çeşit, toplam 4 adet/);
 });
 
-test("Boyner etiketi önce okunur, yalnızca yoksa ürettirilir", async () => {
-  const pdf = Buffer.from("%PDF-1.4 deneme");
-  assert.equal(parseBoynerLabel(pdf).kind, "pdf");
-  assert.equal(parseBoynerLabel(Buffer.from(JSON.stringify(pdf.toString("base64")))).kind, "pdf");
-  assert.equal(parseBoynerLabel(Buffer.from('"^XA^FS^XZ"')).text, "^XA^FS^XZ");
-  assert.equal(parseBoynerLabel(Buffer.from("<html>")), null);
-
-  const methods = [];
-  await fetchBoynerLabel(credentials, "CRG1", "pdf", async (_url, init) => { methods.push(init.method); return new Response(pdf); });
-  assert.deepEqual(methods, ["GET"]);
+test("Boyner onayı yalnızca Picking gönderir, kargo kodu yoksa paket numarası kullanılır", async () => {
   const calls = [];
-  await fetchBoynerLabel(credentials, "CRG1", "zpl", async (url, init) => {
-    calls.push(`${init.method} ${url.pathname}`);
-    return init.method === "GET" ? new Response("", { status: 404 }) : new Response("^XA^XZ");
-  });
-  assert.deepEqual(calls, ["GET /sapigw/label/get", "POST /sapigw/label/create-common-label"]);
+  await approveBoynerOrder(credentials, "41", async (url, init) => { calls.push([init.method, url.pathname, init.body]); return new Response(null, { status: 200 }); });
+  assert.deepEqual(calls, [["PUT", "/sapigw/suppliers/42/shipment-packages/41/status/Picking", undefined]]);
+  const never = async () => assert.fail("İstek gitmemeliydi");
+  for (const id of ["", "../1", "1/2", "a"]) await assert.rejects(approveBoynerOrder(credentials, id, never), { message: "Bu işleme izin verilmiyor." });
+  for (const status of ["Shipped", "Delivered", "Cancelled"]) {
+    const url = endpoint("boyner", credentials, `/sapigw/suppliers/42/shipment-packages/41/status/${status}`);
+    await assert.rejects(send("boyner", credentials, url, never, { approve: true }), { message: "Bu işleme izin verilmiyor." });
+  }
+  await assert.rejects(approveBoynerOrder(credentials, "41", async () => new Response("", { status: 400 })), MarketplaceError);
+  const read = async extra => (await fetchLiveOrder("boyner", credentials, { externalId: "41", orderNumber: "B1" },
+    async () => page("boyner", [{ ...samples.boyner.order("Picking"), cargoSenderNumber: "", cargoTrackingNumber: "", packageNumber: "2670001", ...extra }]))).order.cargo_code;
+  assert.equal(await read({}), "2670001");
+  assert.equal(await read({ cargoTrackingNumber: "655" }), "655");
 });
 
 test("Boyner'e tireli User-Agent gider, ret nedeni gösterilir, anahtar sızmaz", async () => {
@@ -381,7 +380,7 @@ test("iptal, iade reddi, stok ve fiyat uçları kodda yoktur; anahtar istemciye 
     if (file !== "clients.ts") assert.doesNotMatch(source, /["'`](PUT|PATCH)["'`]/, file);
     assert.doesNotMatch(source, /NEXT_PUBLIC_|["']use (client|server)["']/, file);
   }
-  // Yazma noktaları: Boyner etiketi ve n11 SOAP (POST), Beymen siparişi ve Boyner iadesi (PUT), Beymen iadesi (PATCH).
+  // Yazma noktaları: n11 SOAP (POST), Beymen ve Boyner siparişi ile Boyner iadesi (PUT), Beymen iadesi (PATCH).
   for (const [method, count] of [['"POST"', 1], ['"PUT"', 2], ['"PATCH"', 1]]) assert.equal(readFileSync(new URL("clients.ts", root), "utf8").split(method).length - 1, count);
   const server = readFileSync(new URL("server.ts", root), "utf8");
   assert.match(server, /^import "server-only";/);
